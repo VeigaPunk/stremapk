@@ -3,11 +3,13 @@
 import argparse
 from collections import defaultdict
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import NamedTemporaryFile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -85,8 +87,10 @@ def read_archive(origin, archive, parent=''):
 
 
 def gradle_inventory():
-    lines = run(['./gradlew', '-q', '-I', str(ROOT / 'scripts/licenses.init.gradle'),
-                 ':app:releaseLicenseInputs'], ROOT / 'android').splitlines()
+    gradle = ['./gradlew', '-q']
+    if os.environ.get('STREMAPK_GRADLE_OFFLINE') == '1':
+        gradle.append('--offline')
+    lines = run([*gradle, '-I', str(ROOT / 'scripts/licenses.init.gradle'), ':app:releaseLicenseInputs'], ROOT / 'android').splitlines()
     cache = Path(next(l.split('\t')[1] for l in lines if l.startswith('CACHE\t')))
     def licenses(gav, seen=()):
         if gav in seen:
@@ -137,14 +141,32 @@ def rust_inventory(core):
     return rows
 
 
+def publish(name, text):
+    path = OUT / name
+    data = text.encode('utf-8')
+    if path.is_file() and path.read_bytes() == data:
+        return
+    stage = ROOT / 'build'
+    stage.mkdir(exist_ok=True)
+    with NamedTemporaryFile(dir=stage, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.close()
+            tmp.chmod(0o644)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def table(name, heading, rows):
-    (OUT / name).write_text('\n'.join(['\t'.join(heading), *('\t'.join(row) for row in sorted(set(rows)))])+'\n')
+    publish(name, '\n'.join(['\t'.join(heading), *('\t'.join(row) for row in sorted(set(rows)))])+'\n')
     print(f'{name}: {len(set(rows))} entries')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('core', type=Path, help='clean stremio-core checkout at npm gitHead')
+    parser.add_argument('core', type=Path, nargs='?', default=ROOT/'build/stremio-core', help='the core source tree used by build-core.sh')
     core = parser.parse_args().core.resolve()
     if sha256((core/'Cargo.lock').read_bytes()).hexdigest() != '78ed04c4733f09d1dcbf5b6432038e9393408a076adf15badaa7a28d3b4e1b1f':
         raise SystemExit('Incorrect core lockfile. See docs/licensing.md for the pinned revision.')
@@ -152,6 +174,7 @@ if __name__ == '__main__':
     table('web-inventory.txt', ('package','declared','production graph','in JS sourcemap','package author','notices'), web)
     table('gradle-inventory.txt', ('releaseRuntimeClasspath','POM license','resolved artifact'), gradle)
     table('wasm-inventory.txt', ('normal/build candidate','crate license','source','notices'), rust)
-    with (OUT/'dependency-notices.txt').open('w') as out:
+    with StringIO() as out:
         for text, owners in sorted(texts.items(), key=lambda pair: sorted(pair[1])):
             print('\n'.join(sorted(owners)), '\n\n'+text+'\n', '-'*72, sep='\n', file=out)
+        publish('dependency-notices.txt', out.getvalue())

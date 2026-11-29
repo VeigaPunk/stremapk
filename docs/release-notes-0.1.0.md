@@ -1,6 +1,6 @@
 # Stremapk 0.1.0 — private test build
 
-**Historical owner-only test.** This private pre-release originally carried an APK. That is not the current delivery procedure: [the release gate](licensing.md#private-delivery-a-tag-is-not-an-apk) permits a private source tag and text-only notes with hashes, not a hosted APK, even with no collaborators. Install only from the owner's own build machine. The historical asset is not clearance or precedent for any other copy; the owner should remove it and retain its hash.
+**Historical private test build.** These notes describe 0.1.0, not the public 0.2.1 release.
 
 ## What this is
 
@@ -55,18 +55,6 @@ auto-installed once from its public manifest.
   heavy WebView pages. That is an emulator fault; the app itself remained up.
   Test on a physical phone before drawing conclusions about device stability.
 
-## Install
+## Availability
 
-```sh
-adb install -r Stremapk-0.1.0-universal.apk
-```
-
-Android 8.0+ (minSdk 26). The APK contains arm64-v8a, armeabi-v7a and x86_64
-native libraries. Current size is about 69 MB.
-
-## Source
-
-The private repository and Web pin identify the shell and UI revisions for the
-original test. They do not contain complete corresponding source for packaged
-WASM and JNI binaries. This owner-only test is not a public source offer; see
-[the distribution gate and required delivery contents](licensing.md).
+This test build was not a public release. See the [current releases](https://github.com/VeigaPunk/stremapk-android/releases) and [license and source record](licensing.md).

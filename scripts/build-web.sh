@@ -1,28 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/pinned-sources.sh"
 SRC="$ROOT/web/upstream"
 OUT="$ROOT/android/app/src/main/assets/web"
-
-if [ ! -d "$SRC/node_modules" ]; then
-  echo "Run scripts/fetch-web.sh first" >&2
-  exit 1
-fi
-
+export TZ=UTC LC_ALL=C
+[[ -d $SRC/node_modules ]] || { echo 'Run scripts/fetch-web.sh first' >&2; exit 1; }
+"$ROOT/scripts/sync-overlay.sh" "${STREMIO_WEB_SOURCE:-}"
+"$ROOT/scripts/build-core.sh"
 cd "$SRC"
-# EnvironmentPlugin inherits build-host values (including arbitrary Sentry DSNs).
-# Explicitly leave optional integrations at the pinned webpack defaults.
-env -u SENTRY_DSN -u VERSION -u COMMIT_HASH -u DEBUG -u SERVICE_WORKER_DISABLED \
-  TZ=UTC LC_ALL=C pnpm build
-rm -rf "$OUT"
-mkdir -p "$OUT"
-cp -a build/. "$OUT/"
-
-# The APK ships a fixed bundle; source maps, the unregistered Workbox worker,
-# and iOS/PWA install art are dead weight.
-find "$OUT" -name '*.map' -delete
-rm -f "$OUT/service-worker.js" "$OUT/service-worker.js.map"
-rm -f "$OUT"/workbox-*.js "$OUT"/workbox-*.js.map
-rm -rf "$OUT/screenshots" "$OUT/images/splash" "$OUT/.well-known"
-
+env -u SENTRY_DSN -u VERSION -u COMMIT_HASH -u DEBUG -u SERVICE_WORKER_DISABLED pnpm build
+mkdir -p "${OUT%/*}"
+tmp=$(mktemp -d "$ROOT/build/web-stage.XXXXXXXX"); trap 'rm -rf "$tmp"' EXIT
+rsync -r --exclude='*.map' --exclude='/service-worker.js' --exclude='/workbox-*.js' \
+  --exclude='/screenshots' --exclude='/images/splash' --exclude='/.well-known' build/ "$tmp/web/"
+wasm="$tmp/web/$WEB_PIN/binaries/stremio_core_web_bg.wasm"
+cmp "$ROOT/build/stremio-core/stremio-core-web/wasm_build/stremio_core_web_bg.wasm" "$wasm"
+if [[ $(sha256sum < "$wasm" | cut -d' ' -f1) == 0d192140daf830390af1e1019cf7c6d9e6f20e14a1340ac5692d79ef0359a992 ]]; then
+  echo 'Refusing to package the npm prebuilt core' >&2; exit 1
+fi
+if [[ ! -d $OUT ]] || ! diff -qr "$tmp/web" "$OUT" >/dev/null; then
+  if [[ -e $OUT ]]; then mv -T "$OUT" "$tmp/old"; fi
+  mv -T "$tmp/web" "$OUT"
+fi
 echo "Web bundle: $OUT ($(du -sh "$OUT" | cut -f1))"
