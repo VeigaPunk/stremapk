@@ -17,7 +17,6 @@ node_modules/
 build/
 
 # Local scratch
-.tower/
 .DS_Store
 *.log
 
