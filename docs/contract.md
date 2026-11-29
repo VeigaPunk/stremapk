@@ -7,6 +7,13 @@ These are the only cross-owner interfaces. Change them here first.
 Bind `127.0.0.1:11470`. CORS: `Access-Control-Allow-Origin: *`, allow `Range`.
 Responses must satisfy `stremio-core`'s `SettingsResponse` shape.
 
+Startup API: `StreamingServer.start(context)` initiates the server and
+`StreamingServer.awaitReady(timeoutMs: Long): Boolean` (call from
+`Dispatchers.IO`, never the main thread) returns true only once the socket is
+bound and `/settings` can be served. The shell must await readiness before
+loading the web bundle, otherwise the core caches a failed streaming-server
+state for the whole session.
+
 | Method | Path | Response |
 |---|---|---|
 | GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion`, `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
