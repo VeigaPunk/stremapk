@@ -179,11 +179,19 @@ html {
     opacity: 1;
 }
 
-// Intro: plain OLED backdrop, no decorative gradient art.
+// Intro: plain OLED backdrop, no decorative gradient art. The line under the
+// heading is a full sentence here (the non-affiliation notice), not a slogan,
+// so it keeps its own capitals and a reading size.
 .module(intro-container, {
     .module(background-container, {
         background-image: none !important;
         background-color: #000 !important;
+    });
+
+    .module(slogan-container, {
+        font-size: 1rem !important;
+        line-height: 1.5;
+        text-transform: none !important;
     });
 });
 

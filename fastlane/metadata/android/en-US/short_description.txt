@@ -1,1 +1,1 @@
-An unofficial client for Stremio with native Android playback
+An unofficial Android port of Stremio Web with native playback

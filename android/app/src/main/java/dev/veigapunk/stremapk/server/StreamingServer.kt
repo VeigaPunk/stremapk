@@ -62,9 +62,15 @@ object StreamingServer {
      */
     fun awaitReady(timeoutMs: Long): Boolean = current?.awaitReady(timeoutMs) ?: false
 
-    /** Extra request headers for [url]: the stream key for this server, nothing for any other host. */
-    fun requestHeadersFor(url: String): Map<String, String> =
-        if (isLocalServerUrl(url)) mapOf(STREAM_KEY_HEADER to streamKey) else emptyMap()
+    /**
+     * Extra request headers for [url]: the stream key for this server, nothing for any other
+     * host, and nothing while this process does not hold the listener (another app on the
+     * port must never be handed the key).
+     */
+    fun requestHeadersFor(url: String): Map<String, String> = streamKeyHeaders(url, listening = awaitReady(0))
+
+    internal fun streamKeyHeaders(url: String, listening: Boolean): Map<String, String> =
+        if (listening && isLocalServerUrl(url)) mapOf(STREAM_KEY_HEADER to streamKey) else emptyMap()
 
     @Synchronized
     fun stop() {
@@ -73,10 +79,9 @@ object StreamingServer {
     }
 }
 
-/** `http://127.0.0.1:11470/...` (or `localhost`); exact scheme and port, so the key never reaches another server. */
+/** Exactly `http://127.0.0.1:11470/...`: the one address this server binds, so the key never reaches another listener. */
 internal fun isLocalServerUrl(url: String): Boolean {
     val uri = try { URI(url) } catch (_: java.net.URISyntaxException) { return false }
     if (!"http".equals(uri.scheme, ignoreCase = true) || uri.port != StreamingServer.PORT || uri.rawUserInfo != null) return false
-    val host = uri.host ?: return false
-    return host == "127.0.0.1" || host.equals("localhost", ignoreCase = true) || host == "[::1]"
+    return uri.host == "127.0.0.1"
 }

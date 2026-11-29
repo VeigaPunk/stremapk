@@ -48,7 +48,9 @@ SELF_IDENTITY_KEYS.forEach((key) => {
         translation[key] = translation[key].replace(/Stremio/g, APP_NAME);
     }
 });
-translation.WEBSITE_SLOGAN_NEW_NEW = 'Unofficial client for Stremio';
+// The sign-in screen shows these two lines above the first credential field.
+translation.WEBSITE_SLOGAN_NEW_NEW = 'Unofficial Android port of Stremio Web';
+translation.WEBSITE_SLOGAN_ALL = 'Not affiliated with, sponsored by or endorsed by Stremio. Sign in to your Stremio account, or continue as a guest.';
 Object.keys(translation).forEach((key) => {
     const deviceKey = key.endsWith('_THIS_BROWSER') ?
         key.replace(/_THIS_BROWSER$/, '_THIS_DEVICE')

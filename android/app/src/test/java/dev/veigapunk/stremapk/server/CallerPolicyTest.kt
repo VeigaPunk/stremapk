@@ -73,14 +73,22 @@ class CallerPolicyTest {
 
     @Test fun streamKeyIsOnlyForThisServer() {
         assertTrue(isLocalServerUrl("http://127.0.0.1:11470/abc/0?tr=x"))
-        assertTrue(isLocalServerUrl("http://localhost:11470/abc/0"))
+        // Only 127.0.0.1 is bound; another app could listen on [::1] and receive `localhost`.
+        assertFalse(isLocalServerUrl("http://localhost:11470/abc/0"))
+        assertFalse(isLocalServerUrl("http://[::1]:11470/abc/0"))
         assertFalse(isLocalServerUrl("http://127.0.0.1:8080/abc/0"))
         assertFalse(isLocalServerUrl("https://127.0.0.1:11470/abc/0"))
         assertFalse(isLocalServerUrl("http://127.0.0.1.evil.example:11470/"))
         assertFalse(isLocalServerUrl("http://user@127.0.0.1:11470/"))
         assertFalse(isLocalServerUrl("https://subs.example/file.srt"))
-        assertEquals(mapOf(StreamingServer.STREAM_KEY_HEADER to StreamingServer.streamKey), StreamingServer.requestHeadersFor("http://127.0.0.1:11470/x/0"))
-        assertEquals(emptyMap<String, String>(), StreamingServer.requestHeadersFor("https://subs.example/file.srt"))
+        assertEquals(
+            mapOf(StreamingServer.STREAM_KEY_HEADER to StreamingServer.streamKey),
+            StreamingServer.streamKeyHeaders("http://127.0.0.1:11470/x/0", listening = true),
+        )
+        assertEquals(emptyMap<String, String>(), StreamingServer.streamKeyHeaders("https://subs.example/file.srt", listening = true))
+        // No listener owned by this process (bind failed, squatter on the port): no key.
+        assertEquals(emptyMap<String, String>(), StreamingServer.streamKeyHeaders("http://127.0.0.1:11470/x/0", listening = false))
+        assertEquals(emptyMap<String, String>(), StreamingServer.requestHeadersFor("http://127.0.0.1:11470/x/0"))
         assertEquals(32, StreamingServer.streamKey.length)
     }
 }

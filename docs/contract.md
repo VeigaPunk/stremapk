@@ -7,6 +7,13 @@ These are the only cross-owner interfaces. Change them here first.
 Bind `127.0.0.1:11470`. CORS: `Access-Control-Allow-Origin: *`, allow `Range`.
 Responses must satisfy `stremio-core`'s `SettingsResponse` shape.
 
+Callers: loopback is reachable by every app and browser page on the device, so
+the server refuses (`403`) any request whose `Origin` is not
+`https://appassets.androidplatform.net`, whose `Sec-Fetch-Site` is cross-site,
+or whose `Host` is not loopback. Torrent routes additionally require the
+header `X-Stremapk-Key` with a per-launch value that only the native player
+holds (`StreamingServer.streamKey`); the web bundle never sees it.
+
 Startup API: `StreamingServer.start(context)` initiates the server and
 `StreamingServer.awaitReady(timeoutMs: Long): Boolean` (call from
 `Dispatchers.IO`, never the main thread) returns true only once the socket is
@@ -17,11 +24,14 @@ state for the whole session.
 | Method | Path | Response |
 |---|---|---|
 | GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion`, `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
-| GET | `/network-info` | `{availableInterfaces: ["127.0.0.1"]}` |
+| POST | `/settings` | JSON body up to 16 KiB, `{success: true}`. `cacheSize` (disk budget for idle torrent data; `null` is unlimited, `0` deletes after idle) and `btMaxConnections` take effect; the other profile numbers are stored and echoed. A rejected update makes the core mark the server offline for the session, so this route must not fail on valid input. |
+| GET | `/network-info` | `{availableInterfaces: []}`. Empty on purpose: the server is loopback-only, and listing `127.0.0.1` would let a signed-in user pick it as a remote HTTPS endpoint. |
 | GET | `/device-info` | `{availableHardwareAccelerations: []}` |
 | GET | `/casting` | `[]` |
 | GET | `/heartbeat` | `{success: true}` |
-| GET | `/{infoHash}/{fileIdx}` | file bytes, `200`/`206`, `Content-Range`, `Accept-Ranges: bytes` |
+| GET, HEAD | `/{infoHash}/{fileIdx}` | Requires `X-Stremapk-Key`. File bytes, `200`/`206`/`416`, `Content-Range`, `Accept-Ranges: bytes`. A `Range` with an unknown unit or several ranges is ignored (`200`). `infoHash` is 40 hex or 32 base32 characters; a trailing file name is allowed; `/{infoHash}/{fileIdx}/stats.json` is `404`. |
+
+`HEAD` is accepted wherever `GET` is.
 
 `fileIdx` may be `-1` (choose largest file). Query `tr` may repeat; `f` may
 repeat (filename must-include hints). Unknown torrent: add magnet from
@@ -30,11 +40,13 @@ unavailable, return `503` with a plain-text reason; never hang a request forever
 
 ## 2. Web -> native bridge (`window.StremioNative`)
 
-Exposed by `MainActivity` via `addJavascriptInterface`.
+Exposed by `MainActivity` via `addJavascriptInterface`. Frames from other
+origins are not allowed to load, since the interface is visible to every frame.
 
 ```ts
 interface StremioNative {
   play(payloadJson: string): void;
+  version(): string;   // app versionName
   closePlayer(): void;
   openExternal(url: string): void;
   isNative(): boolean; // "true"

@@ -25,12 +25,26 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
     }
     private val entries = LinkedHashMap<String, Entry>(4, 0.75f, true)
     @Volatile private var cacheBudget: Long? = settings.cacheSize
+    private var connections = settings.btMaxConnections
+
+    // The session opens peer sockets and joins the DHT, so it starts with the first
+    // torrent request rather than with the app, and the DHT stops again once every
+    // torrent is idle. Guarded by this object's lock.
+    private var started = false
+    private var dhtRunning = false
 
     init {
         // This directory belongs exclusively to this server. Reclaim abandoned sessions after process death.
         clearCache(root.toPath())
         Files.createDirectories(root.toPath())
-        val pack = SettingsPack().connectionsLimit(settings.btMaxConnections).listenInterfaces("0.0.0.0:0,[::]:0")
+    }
+
+    private fun ensureNetwork() {
+        if (started) {
+            if (!dhtRunning) setDht(true)
+            return
+        }
+        val pack = SettingsPack().connectionsLimit(connections).listenInterfaces("0.0.0.0:0,[::]:0")
             .setBoolean(settings_pack.bool_types.enable_dht.swigValue(), true)
             // A phone on someone else's network must not open router port mappings, and
             // must not multicast the info-hashes it streams to everyone on the LAN.
@@ -43,17 +57,28 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
             .stopTrackerTimeout(1)
         // Avoid process-wide mmap fault handlers in the VM hosting both WebView and the player.
         session.start(SessionParams(pack).apply { setPosixDiskIO() })
+        started = true
+        dhtRunning = true
+    }
+
+    private fun setDht(on: Boolean) {
+        session.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.enable_dht.swigValue(), on))
+        dhtRunning = on
     }
 
     /** Settings > Streaming changed the profile or cache size (POST /settings). */
+    @Synchronized
     fun apply(settings: ServerSettings) {
         cacheBudget = settings.cacheSize
-        session.applySettings(SettingsPack().connectionsLimit(settings.btMaxConnections))
-        synchronized(this) { evictOverBudget() }
+        connections = settings.btMaxConnections
+        if (!started) return
+        session.applySettings(SettingsPack().connectionsLimit(connections))
+        evictOverBudget()
     }
 
     @Synchronized
     private fun acquire(path: TorrentPath): Entry {
+        ensureNetwork()
         entries[path.hash]?.let { stale ->
             // A torrent that hit a storage or transport error stays broken; start it afresh.
             if (stale.users == 0 && (!stale.handle.isValid || statusOf(stale.handle).errorCode().isError)) remove(path.hash, stale)
@@ -107,6 +132,7 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
             }
         }
         if (paused) evictOverBudget()
+        if (dhtRunning && entries.values.none { it.users > 0 || it.idleSince != 0L }) setDht(false)
     }
 
     private fun evictOverBudget() {
@@ -143,9 +169,18 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
         try {
             val handle = entry.handle
             val metadataDeadline = timeout(METADATA_SECONDS)
+            // A torrent added right after the session starts announces before the listen
+            // sockets and the DHT are up, and would otherwise wait a whole tracker interval.
+            // Trackers' own minimum interval still applies to these repeats.
+            var nudge = timeout(ANNOUNCE_NUDGE_SECONDS)
             var info = handle.torrentFile()
             while (info == null || !info.isValid) {
                 waitForData(metadataDeadline, "Metadata unavailable", handle, reply)
+                if (System.nanoTime() - nudge >= 0) {
+                    handle.forceReannounce()
+                    handle.forceDHTAnnounce()
+                    nudge = timeout(ANNOUNCE_NUDGE_SECONDS)
+                }
                 info = handle.torrentFile()
             }
             val files = info.files()
@@ -221,8 +256,9 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
         }
     }
 
+    @Synchronized
     override fun close() {
-        session.stop()
+        if (started) session.stop()
         clearCache(root.toPath())
     }
 
@@ -230,6 +266,7 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
         const val HANDSHAKE_SECONDS = 10
         const val REQUEST_SECONDS = 10
         const val METADATA_SECONDS = 35
+        const val ANNOUNCE_NUDGE_SECONDS = 3
         const val READ_SECONDS = 20
         const val IDLE_SECONDS = 15L
         const val MAX_TORRENTS = 4

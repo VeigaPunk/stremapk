@@ -109,7 +109,7 @@ const Help = ({ streamingServer }: Props) => {
                 <LinkRow label={'Report a problem with Stremapk'} href={`${PROJECT_URL}/issues`} />
             </Group>
             <Group title={t('ABOUT_STREMIO')}>
-                <Row rowId={'unofficial'} variant={'thin'} label={'Unofficial client. Not affiliated with or endorsed by Stremio.'} />
+                <Row rowId={'unofficial'} variant={'thin'} label={'An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio.'} />
                 {
                     versions.map(({ id, label, value, display }) => (
                         <Row key={id} rowId={id} label={label} variant={'thin'}>

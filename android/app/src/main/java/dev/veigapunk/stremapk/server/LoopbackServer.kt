@@ -102,7 +102,8 @@ internal class LoopbackServer(private val streamKey: String) {
                     val headOnly = method == "HEAD"
                     when (path) {
                         "/settings" -> reply.json(settings.json(), headOnly)
-                        "/network-info" -> reply.json("""{"availableInterfaces":["127.0.0.1"]}""", headOnly)
+                        // Loopback-only: listing an interface would offer it as a remote HTTPS endpoint.
+                        "/network-info" -> reply.json("""{"availableInterfaces":[]}""", headOnly)
                         "/device-info" -> reply.json("""{"availableHardwareAccelerations":[]}""", headOnly)
                         "/casting" -> reply.json("[]", headOnly)
                         "/heartbeat" -> reply.json("""{"success":true}""", headOnly)
