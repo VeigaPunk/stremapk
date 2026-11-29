@@ -1,23 +1,13 @@
 # Third-party notices
 
-This application combines components under different free-software licenses.
-The bundled Stremio Web UI subjects the combined application to GPL-2.0 (see
-`LICENSE`). **Owner-only testing; not for public distribution.** Compatibility
-with the bundled Apache-2.0 components has not been established. Do not send
-APKs to external testers or publish binaries until the [release gate](docs/licensing.md) is resolved.
+Stremapk is an unofficial client for Stremio; it is not affiliated with, sponsored by or endorsed by Stremio. Stremio Web © 2017–2026 Smart Code OOD; port modifications by Stremapk contributors. Keep upstream authors' notices. `GPL-2.0-only` describes our conservative treatment of the port source, not a relicense of its components or permission to distribute this combination. **Owner use only.** [Release gate and corresponding source](docs/licensing.md) · [brand and attribution rules](docs/branding.md).
 
-| Component | Version / pin | License | Use |
-|---|---|---|---|
-| `Stremio/stremio-web` | `9f0c1362a2f642edeb95115488811a18470b8fb1` | GPL-2.0 | Bundled UI, auth, addon and core-bridge code |
-| `Stremio/stremio-core` (via `@stremio/stremio-core-web`) | 0.67.3 | MIT | Core logic and addon protocol |
-| `@stremio/stremio-video` | 0.1.1 | MIT per the [published package declaration](https://registry.npmjs.org/@stremio%2fstremio-video/0.1.1) | Upstream dependency; this app's player route launches the native player |
-| `org.libtorrent4j:libtorrent4j` | 2.1.0-35 | MIT (wrapper), libtorrent BSD-3-Clause | Torrent engine |
-| `androidx.media3` | 1.8.0 | Apache-2.0 | Native playback |
-| JetBrains Mono Nerd Font Mono NL | Nerd Fonts v3.5.1 | SIL OFL 1.1 | UI typeface |
-| Torrentio | runtime manifest install | third-party | Optional addon, fetched from `torrentio.strem.fun` at runtime |
+| Component | Pinned evidence | Notices shipped in `assets/licenses/` |
+|---|---|---|
+| Modified Stremio Web | [GPL version 2; 9f0c136](https://github.com/Stremio/stremio-web/blob/9f0c1362a2f642edeb95115488811a18470b8fb1/README.md#-license) | `GPL-2.0.txt`; npm declarations, authors, license/notice texts in `web-inventory.txt`, `dependency-notices.txt`, `supplemental-notices.txt` |
+| Web core and generated WASM | [@stremio/stremio-core-web 0.67.3](https://registry.npmjs.org/@stremio%2fstremio-core-web/0.67.3), [MIT](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/LICENSE.md) | `wasm-inventory.txt` and notices; root MIT is not the license of every crate |
+| AndroidX, Media3, Kotlin, Compose and other resolved runtime inputs | [Media3 1.8.0](https://github.com/androidx/media/blob/1.8.0/LICENSE); actual GAVs and artifact hashes in `gradle-inventory.txt` | `Apache-2.0.txt`, embedded artifact notices |
+| libtorrent4j / JNI | [2.1.0-35 MIT](https://github.com/aldenml/libtorrent4j/blob/v2.1.0-35/LICENSE.md), [libtorrent BSD](https://github.com/arvidn/libtorrent/blob/62eae38e4beb80f8290dd230eb008830f5324b11/LICENSE); Boost, OpenSSL, libdatachannel, libjuice, usrsctp, plog and try_signal | `libtorrent4j-MIT.txt` (Alden Torres and FrostWire), `libtorrent-BSD-3.txt`, `supplemental-notices.txt` |
+| Font and image assets | [JetBrains Mono/Nerd Fonts 3.5.1](https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/src/glyphs/README.md), Plus Jakarta Sans, Twemoji country flags, Roboto; [Big Buck Bunny preview](https://github.com/Stremio/stremio-web/blob/9f0c1362a2f642edeb95115488811a18470b8fb1/assets/images/subtitles_preview.txt) | `JetBrainsMono-OFL.txt`, `supplemental-notices.txt`; source credit for preview also travels with image |
 
-See the [JetBrains Mono license text](docs/licenses/JetBrainsMono-OFL.txt) accompanying the font resources.
-
-`stremio-native/stremio-android` and `perpetus/stremio-android` were inspected only
-for architectural reference. No source code from those repositories is used; both
-lack a license file.
+Full texts, component listings and provenance URLs are [included in APK assets](android/app/src/main/assets/licenses/). Torrentio's server and any catalogs/media it supplies are **not** included. Its manifest is an external network service; do not mistake it for an official addon. Per the port's provenance record, `stremio-native/stremio-android` and `perpetus/stremio-android` were architectural references only; no code was copied from them.

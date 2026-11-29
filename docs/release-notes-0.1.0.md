@@ -8,8 +8,9 @@ public until that gate is cleared.
 
 ## What this is
 
-A minimal Android Stremio client: the official GPL-2.0 `stremio-web` UI at pin
-`9f0c1362a2f642edeb95115488811a18470b8fb1` in a WebView, with a native
+Historical owner-test snapshot (not a description of a later build): an unofficial
+Android client with modified Stremio Web at `9f0c1362a2f642edeb95115488811a18470b8fb1`
+in a WebView, with a native
 Media3/ExoPlayer screen and an in-process libtorrent4j streaming server on
 `127.0.0.1:11470`. Default Stremio addons are retained and Torrentio is
 auto-installed once from its public manifest.
@@ -69,7 +70,7 @@ native libraries. Current size is about 69 MB.
 
 ## Source
 
-The source for this exact build is the private repository at tag `v0.1.0`:
-`https://github.com/VeigaPunk/stremapk`. `web/upstream` is fetched at the pinned
-commit by `scripts/fetch-web.sh`; the overlay and all native sources are in the
-repository. This owner-only test is not a public source offer.
+The private repository and Web pin identify the shell and UI revisions for the
+original test. They do not contain complete corresponding source for packaged
+WASM and JNI binaries. This owner-only test is not a public source offer; see
+[the distribution gate and required delivery contents](licensing.md).

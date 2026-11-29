@@ -1,0 +1,114 @@
+releaseRuntimeClasspath	POM license	resolved artifact
+androidx.activity:activity-compose:1.11.0	The Apache Software License, Version 2.0	activity-compose-1.11.0.aar sha256:03d5232a9371338475a3d9e40cabeb072faab16dd01d94b481c1ebf13535c59a
+androidx.activity:activity-ktx:1.11.0	The Apache Software License, Version 2.0	activity-ktx-1.11.0.aar sha256:3663f6811a3c6c0c28f8ba82ba5e9f363f4bc12ee53155794f456d3c5b2acae3
+androidx.activity:activity:1.11.0	The Apache Software License, Version 2.0	activity-1.11.0.aar sha256:26726186b34f90b0fe55bbf0ebbf640ade99915bc35f4cb0153ddcf751499bd3
+androidx.annotation:annotation-experimental:1.4.1	The Apache Software License, Version 2.0	annotation-experimental-1.4.1.aar sha256:6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0
+androidx.annotation:annotation-jvm:1.9.1	The Apache Software License, Version 2.0	annotation-jvm-1.9.1.jar sha256:1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0
+androidx.annotation:annotation:1.9.1	The Apache Software License, Version 2.0	metadata only
+androidx.arch.core:core-common:2.2.0	The Apache Software License, Version 2.0	core-common-2.2.0.jar sha256:65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41
+androidx.arch.core:core-runtime:2.2.0	The Apache Software License, Version 2.0	core-runtime-2.2.0.aar sha256:a1be5e0caa2b07623862af6ae21b3ab0718123245184d0e30dea81b53f990a47
+androidx.autofill:autofill:1.0.0	The Apache Software License, Version 2.0	autofill-1.0.0.aar sha256:c9468f56e05006ea151a426c54957cd0799b8b83a579d2846dd22061f33e5ecd
+androidx.collection:collection-jvm:1.5.0	The Apache Software License, Version 2.0	collection-jvm-1.5.0.jar sha256:70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341
+androidx.collection:collection-ktx:1.5.0	The Apache Software License, Version 2.0	collection-ktx-1.5.0.jar sha256:939b4a8697640e77d83e4e8b4c4a9d18f8130198c5961194af8dd9db9dc7c353
+androidx.collection:collection:1.5.0	The Apache Software License, Version 2.0	metadata only
+androidx.compose.animation:animation-android:1.9.4	The Apache Software License, Version 2.0	animation.aar sha256:5f73c368c07c0a83f65f9d5c2aa9fb05e8e36819a071c4225d591c016e01869e
+androidx.compose.animation:animation-core-android:1.9.4	The Apache Software License, Version 2.0	animation-core.aar sha256:28f69959521b86dd47a66d9138f709bf16e51b8479c7e163905fc9f5c8acef66
+androidx.compose.animation:animation-core:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.animation:animation:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.foundation:foundation-android:1.9.4	The Apache Software License, Version 2.0	foundation-release.aar sha256:1b566a1c9f1e741bea937a812b3af628a51fbf0c7151b4587381e2645d6f9729
+androidx.compose.foundation:foundation-layout-android:1.9.4	The Apache Software License, Version 2.0	foundation-layout.aar sha256:f4a594f3e9966db6eadea24142acf267c324933958133f2a5955ca6c725ae3c1
+androidx.compose.foundation:foundation-layout:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.foundation:foundation:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.material3:material3-android:1.4.0	The Apache Software License, Version 2.0	material3.aar sha256:3a37e8b36df3822fe1e6059f0f9fafda8800388860477624ac1b9422c418a36e
+androidx.compose.material3:material3:1.4.0	The Apache Software License, Version 2.0	metadata only
+androidx.compose.material:material-icons-core-android:1.7.8	The Apache Software License, Version 2.0	material-icons-core-release.aar sha256:332c06b25e662cc417fb087e76b8faa5cb249f4992ffa3360084a3d4ab882284
+androidx.compose.material:material-icons-core:1.7.8	The Apache Software License, Version 2.0	metadata only
+androidx.compose.material:material-ripple-android:1.9.4	The Apache Software License, Version 2.0	material-ripple.aar sha256:175bdfd522b2d2f6f9674f0fc6edea91f764ec35979c471ac0598d940554a648
+androidx.compose.material:material-ripple:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.runtime:runtime-android:1.9.4	The Apache Software License, Version 2.0	runtime.aar sha256:caf1bfc6a83ed9e6cc7c8d7cc15f9fd8522955304f4e5d878473541814a23f67
+androidx.compose.runtime:runtime-annotation-android:1.9.4	The Apache Software License, Version 2.0	runtime-annotation.aar sha256:a23f74b8aa389e27145544bb4e91a3de1c75e200351211a57965533eb4b41cf0
+androidx.compose.runtime:runtime-annotation:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.runtime:runtime-saveable-android:1.9.4	The Apache Software License, Version 2.0	runtime-saveable.aar sha256:da0880a83e8c9f841bfe3d67b03b0eed1e4476499ecd6fae814e8531809c9128
+androidx.compose.runtime:runtime-saveable:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.runtime:runtime:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-android:1.9.4	The Apache Software License, Version 2.0	ui-release.aar sha256:f49671f5b9174cc9f25206ff23d5234ef0b927ef04b2a847bd361e12c79c9cee
+androidx.compose.ui:ui-geometry-android:1.9.4	The Apache Software License, Version 2.0	ui-geometry.aar sha256:ee3f89f74ef72a9f69608211c1af9124febe7498f0c448a7a1e4734b50564fa4
+androidx.compose.ui:ui-geometry:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-graphics-android:1.9.4	The Apache Software License, Version 2.0	ui-graphics-release.aar sha256:9f07bc209a07e8655e66a5aca4668cf700d9ce292f358874f498be305565f4e7
+androidx.compose.ui:ui-graphics:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-text-android:1.9.4	The Apache Software License, Version 2.0	ui-text.aar sha256:c456cbff1eb863b3fda101330f962268f7df1984f7f9b0f5302ebe6461b055aa
+androidx.compose.ui:ui-text:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-tooling-preview-android:1.9.4	The Apache Software License, Version 2.0	ui-tooling-preview.aar sha256:8b3ba9329308ff61e0f69554fd7b5462757cf8b1b4a186c1fb9c201b60e78837
+androidx.compose.ui:ui-tooling-preview:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-unit-android:1.9.4	The Apache Software License, Version 2.0	ui-unit.aar sha256:26e943da2cbaa4b6c9c20c4b12cc390f64dbc66f3991834665f185da31bd33a5
+androidx.compose.ui:ui-unit:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui-util-android:1.9.4	The Apache Software License, Version 2.0	ui-util.aar sha256:50f8fd06f7827c36bbe39b55f26c009633456fd1d520791cd1dbec024733d2c5
+androidx.compose.ui:ui-util:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose.ui:ui:1.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.compose:compose-bom:2025.10.01	The Apache Software License, Version 2.0	metadata only
+androidx.concurrent:concurrent-futures:1.1.0	The Apache Software License, Version 2.0	concurrent-futures-1.1.0.jar sha256:0ce067c514a0d1049d1bebdf709e344ed3266fe9744275682937cdcb13334e9e
+androidx.core:core-ktx:1.17.0	The Apache Software License, Version 2.0	core-ktx-1.17.0.aar sha256:4d23190b8623b8abb3c5247a0a7727eca347062d026335c427a09e82711b15f8
+androidx.core:core-viewtree:1.0.0	The Apache Software License, Version 2.0	core-viewtree-1.0.0.aar sha256:dc1b678d58ebcf2bfa1587be68ff826694ce3d221251b9ef30d4d4b36297e6de
+androidx.core:core:1.17.0	The Apache Software License, Version 2.0	core-1.17.0.aar sha256:e1bd22bbcf5cee3a992dedb7d2d3c3b31c9f761c01e56d00ea443c8aaa981182; core-1.17.0.aar sha256:e1bd22bbcf5cee3a992dedb7d2d3c3b31c9f761c01e56d00ea443c8aaa981182
+androidx.customview:customview-poolingcontainer:1.0.0	The Apache Software License, Version 2.0	customview-poolingcontainer-1.0.0.aar sha256:3584102fc49bf399c56e3b7be4bfe12000c46112320cd8cf85cc0a8f93f3e752
+androidx.customview:customview:1.0.0	The Apache Software License, Version 2.0	customview-1.0.0.aar sha256:20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2
+androidx.emoji2:emoji2:1.4.0	The Apache Software License, Version 2.0	emoji2-1.4.0.aar sha256:433febd3434a45667176c76a64f3f205ca6335a6b544c5b5d57f25a38a375242
+androidx.exifinterface:exifinterface:1.3.6	The Apache Software License, Version 2.0	exifinterface-1.3.6.aar sha256:1804105e9e05fdd8f760413bad5de498c381aa329f4f9d94c851bc891ac654c6
+androidx.graphics:graphics-path:1.0.1	The Apache Software License, Version 2.0	graphics-path-1.0.1.aar sha256:8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03
+androidx.interpolator:interpolator:1.0.0	The Apache Software License, Version 2.0	interpolator-1.0.0.aar sha256:33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a
+androidx.lifecycle:lifecycle-common-java8:2.9.4	The Apache Software License, Version 2.0	lifecycle-common-java8-2.9.4.jar sha256:497dd84de9f2fd46324f25f9a3af032d3a23d087e87af515c4b19435f6d6a651
+androidx.lifecycle:lifecycle-common-jvm:2.9.4	The Apache Software License, Version 2.0	lifecycle-common-jvm-2.9.4.jar sha256:37d89b2101f074ac6c260917dabb185607645ee200aa3018c7c5bde70edcf184
+androidx.lifecycle:lifecycle-common:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.lifecycle:lifecycle-livedata-core:2.9.4	The Apache Software License, Version 2.0	lifecycle-livedata-core-2.9.4.aar sha256:ea866f0c379d1f92837994010ab5ac0a5d5499dbab521efc71b3bc2b497d6ba4
+androidx.lifecycle:lifecycle-process:2.9.4	The Apache Software License, Version 2.0	lifecycle-process-2.9.4.aar sha256:4784b8d083c211e076d9115bfa1737f7e0f62b553e801cf50caa4400e34a95d6
+androidx.lifecycle:lifecycle-runtime-android:2.9.4	The Apache Software License, Version 2.0	lifecycle-runtime-release.aar sha256:86f16a1330eb23600ba90d0334b3e1db38d3a30c8b1efcd92ca21aa85afa8173
+androidx.lifecycle:lifecycle-runtime-compose-android:2.9.4	The Apache Software License, Version 2.0	lifecycle-runtime-compose-release.aar sha256:b6803f906a89fd85c77df343dd4aeeb349125ca79e12d55d68d4cf42f42231f6
+androidx.lifecycle:lifecycle-runtime-compose:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.4	The Apache Software License, Version 2.0	lifecycle-runtime-ktx.aar sha256:970199c9ed1ac13d620aa8de7f8abbc28ce80653c3ce328d0ac2f15272b56e1b
+androidx.lifecycle:lifecycle-runtime-ktx:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.lifecycle:lifecycle-runtime:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.lifecycle:lifecycle-viewmodel-android:2.9.4	The Apache Software License, Version 2.0	lifecycle-viewmodel-release.aar sha256:4b236b2e504db5ca5d09334fef05aa8cdc31ee35a433c3aa4d0420efa9613332
+androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4	The Apache Software License, Version 2.0	lifecycle-viewmodel-ktx-2.9.4.aar sha256:b7d58bb86bb8e2ccc607d1f8570e714810f7cfb3feba37d375ff1646383435a1
+androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.4	The Apache Software License, Version 2.0	lifecycle-viewmodel-savedstate-release.aar sha256:079441c43fa3ff8ea7a02df3b12eec483c3e57583f832cfaff663750527c1421
+androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.lifecycle:lifecycle-viewmodel:2.9.4	The Apache Software License, Version 2.0	metadata only
+androidx.media3:media3-common:1.8.0	The Apache Software License, Version 2.0	media3-common-1.8.0.aar sha256:001efb6ce0d21965a32c17b9c5be317c07c8722fb680601b19906f64064536b2
+androidx.media3:media3-container:1.8.0	The Apache Software License, Version 2.0	media3-container-1.8.0.aar sha256:3860a15aa5b2a2baf2dcde38c3b638a384a84daf4855ac47867714c9dac0368d
+androidx.media3:media3-database:1.8.0	The Apache Software License, Version 2.0	media3-database-1.8.0.aar sha256:13bf4ccce6bc9e8ef8e04a62e90fa6c1589b89bee8633f0db9f61ae2c23f6ef6
+androidx.media3:media3-datasource:1.8.0	The Apache Software License, Version 2.0	media3-datasource-1.8.0.aar sha256:9bb676ab1f259b822b30f00755879c6111d7e88466622f9041d588fc7aeb6915
+androidx.media3:media3-decoder:1.8.0	The Apache Software License, Version 2.0	media3-decoder-1.8.0.aar sha256:ffa96597c2418de39d6b24975c788d3aa4bdab00fb89e6b5b22aef2a49a919e8
+androidx.media3:media3-exoplayer-dash:1.8.0	The Apache Software License, Version 2.0	media3-exoplayer-dash-1.8.0.aar sha256:b95b1c4be81148af7c33bf7689a748b036a7763ef537aba38eb48cdaeff99f6a
+androidx.media3:media3-exoplayer-hls:1.8.0	The Apache Software License, Version 2.0	media3-exoplayer-hls-1.8.0.aar sha256:cc7fe465f7e35c5992946ea257b6014b722d29d4cd0d2d1ac39dc712817879f7
+androidx.media3:media3-exoplayer:1.8.0	The Apache Software License, Version 2.0	media3-exoplayer-1.8.0.aar sha256:606275b20c57e5991834470457a23576ffd0e92db5bfa2a4562ac1782d2166fb
+androidx.media3:media3-extractor:1.8.0	The Apache Software License, Version 2.0	media3-extractor-1.8.0.aar sha256:778312cd8a9975debd50c86a20ae4ed7b0770ff43e9b72acfb6664b6ed36d3ae
+androidx.media3:media3-ui:1.8.0	The Apache Software License, Version 2.0	media3-ui-1.8.0.aar sha256:9f39a0ac855625a9e3cd105bcf77c3062ec420b2ac8a476fc34455f553ffe966
+androidx.profileinstaller:profileinstaller:1.4.0	The Apache Software License, Version 2.0	profileinstaller-1.4.0.aar sha256:d502141fcce902430f62b674c32aecd0f75262e7ee2cd15c74adb617cd13130a
+androidx.recyclerview:recyclerview:1.3.0	The Apache Software License, Version 2.0	recyclerview-1.3.0.aar sha256:d65928a00f63589a49e21925412e0f48852f89254b07b03c030d560f91effc88
+androidx.savedstate:savedstate-android:1.3.3	The Apache Software License, Version 2.0	savedstate-release.aar sha256:3d40baf742e6bdc90ada4650502e1d08c55cb5d8c045870d2c7c6d89f237d064
+androidx.savedstate:savedstate-compose-android:1.3.3	The Apache Software License, Version 2.0	savedstate-compose.aar sha256:ec3c09338a005136697824e8ca52ebb4a51b055258e670d4bd2e1f992e32945e
+androidx.savedstate:savedstate-compose:1.3.3	The Apache Software License, Version 2.0	metadata only
+androidx.savedstate:savedstate-ktx:1.3.3	The Apache Software License, Version 2.0	savedstate-ktx-1.3.3.aar sha256:c4df27ba3fef3674da4c5cae64f43ff251f8f9b7507c6597e95a5b7f64860c6c
+androidx.savedstate:savedstate:1.3.3	The Apache Software License, Version 2.0	metadata only
+androidx.startup:startup-runtime:1.1.1	The Apache Software License, Version 2.0	startup-runtime-1.1.1.aar sha256:e0a6329a371262fe4c450372b70fdaf33b769ef6917094723787cfce896b1dd3
+androidx.tracing:tracing:1.2.0	The Apache Software License, Version 2.0	tracing-1.2.0.aar sha256:6faa90390d1fdbf0adb9a99bf99de67b94c6c6f35aea9510593a9d17973736a2
+androidx.versionedparcelable:versionedparcelable:1.1.1	The Apache Software License, Version 2.0	versionedparcelable-1.1.1.aar sha256:57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4
+androidx.webkit:webkit:1.14.0	The Apache Software License, Version 2.0	webkit-1.14.0.aar sha256:265604786ea1c9679e3f860f7f13072375c141f46db9092ed8ef5ecd599a516d
+com.google.guava:failureaccess:1.0.2	The Apache Software License, Version 2.0	failureaccess-1.0.2.jar sha256:8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064
+com.google.guava:guava:33.3.1-android	Apache License, Version 2.0	guava-33.3.1-android.jar sha256:2c3e41d1b380f2044d257947a3aa82dabf3ae4b978622745254aa18b6cf89ab0
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava	The Apache Software License, Version 2.0	listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar sha256:b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99
+org.jetbrains.kotlin:kotlin-bom:1.8.0	The Apache Software License, Version 2.0	metadata only
+org.jetbrains.kotlin:kotlin-stdlib-common:2.2.21	Apache-2.0	metadata only
+org.jetbrains.kotlin:kotlin-stdlib:2.2.21	Apache-2.0	kotlin-stdlib-2.2.21.jar sha256:6558a3d233da56a20934b32159f9db5f86ed5816ef098f78a2c223dc6abb79dd
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2	Apache-2.0	kotlinx-coroutines-android-1.10.2.jar sha256:e713f1f874244115a07571065cffa0f24f5e78300e9720fea16de3af1d75fd41
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.10.2	Apache-2.0	metadata only
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2	Apache-2.0	kotlinx-coroutines-core-jvm-1.10.2.jar sha256:5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2	Apache-2.0	metadata only
+org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3	The Apache Software License, Version 2.0	metadata only
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3	The Apache Software License, Version 2.0	kotlinx-serialization-core-jvm-1.7.3.jar sha256:f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb
+org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3	The Apache Software License, Version 2.0	metadata only
+org.jetbrains:annotations:23.0.0	The Apache Software License, Version 2.0	annotations-23.0.0.jar sha256:7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05
+org.jspecify:jspecify:1.0.0	The Apache License, Version 2.0	jspecify-1.0.0.jar sha256:1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab
+org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35	The MIT License	libtorrent4j-android-arm64-2.1.0-35.jar sha256:8fcf69707769f8cd6f427d2894af04f46874ad82be95c9c4b9cc3c6128d92abd
+org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35	The MIT License	libtorrent4j-android-arm-2.1.0-35.jar sha256:92ab0b64bedf22d598b5bdacc723d01049bca4fa2454c87b2e8e63801fdfca3f
+org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35	The MIT License	libtorrent4j-android-x86_64-2.1.0-35.jar sha256:9c9075e06a7b5849fd3b3bce4a5b296b81ab1f4b28a1322dc0296dcfc72908bb
+org.libtorrent4j:libtorrent4j:2.1.0-35	The MIT License	libtorrent4j-2.1.0-35.jar sha256:d520d9d0e50b7e56751c1b18948cf2bed14f08eb916f91fc9ceac3045bd9440c

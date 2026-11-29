@@ -1,0 +1,14 @@
+[
+  {"file":"NOTICE.txt","title":"Project and third-party notices","component":"Stremapk and its upstream sources"},
+  {"file":"GPL-2.0.txt","title":"GNU General Public License, version 2","component":"Port source and modified Stremio Web"},
+  {"file":"Apache-2.0.txt","title":"Apache License, version 2.0","component":"AndroidX, Media3, Kotlin and other libraries"},
+  {"file":"libtorrent4j-MIT.txt","title":"MIT License","component":"libtorrent4j Java and JNI wrapper"},
+  {"file":"libtorrent-BSD-3.txt","title":"BSD license and embedded notices","component":"Native libtorrent"},
+  {"file":"JetBrainsMono-OFL.txt","title":"SIL Open Font License 1.1","component":"JetBrains Mono NL typeface"},
+  {"file":"supplemental-notices.txt","title":"Native, artwork and font licenses","component":"Native dependencies, glyphs, images, Web and Rust credits"},
+  {"file":"dependency-notices.txt","title":"Dependency copyright and license texts","component":"Web packages, Android archives and WebAssembly source dependencies"},
+  {"file":"web-inventory.txt","title":"Web package inventory","component":"Production dependencies and JavaScript source-map evidence"},
+  {"file":"gradle-inventory.txt","title":"Android library inventory","component":"Resolved release runtime libraries and artifact checksums"},
+  {"file":"wasm-inventory.txt","title":"WebAssembly crate inventory","component":"Pinned core source dependency graph"},
+  {"file":"README.txt","title":"Guide to the notices","component":"License directory contents"}
+]

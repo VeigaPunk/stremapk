@@ -10,7 +10,10 @@ if [ ! -d "$SRC/node_modules" ]; then
 fi
 
 cd "$SRC"
-pnpm build
+# EnvironmentPlugin inherits build-host values (including arbitrary Sentry DSNs).
+# Explicitly leave optional integrations at the pinned webpack defaults.
+env -u SENTRY_DSN -u VERSION -u COMMIT_HASH -u DEBUG -u SERVICE_WORKER_DISABLED \
+  TZ=UTC LC_ALL=C pnpm build
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -a build/. "$OUT/"
@@ -20,6 +23,6 @@ cp -a build/. "$OUT/"
 find "$OUT" -name '*.map' -delete
 rm -f "$OUT/service-worker.js" "$OUT/service-worker.js.map"
 rm -f "$OUT"/workbox-*.js "$OUT"/workbox-*.js.map
-rm -rf "$OUT/screenshots" "$OUT/images/splash"
+rm -rf "$OUT/screenshots" "$OUT/images/splash" "$OUT/.well-known"
 
 echo "Web bundle: $OUT ($(du -sh "$OUT" | cut -f1))"

@@ -1,0 +1,1 @@
+Initial owner-test build: bundled web interface, native Android video playback and an on-device torrent streaming server. Independent, unofficial client for Stremio; not affiliated with Stremio.

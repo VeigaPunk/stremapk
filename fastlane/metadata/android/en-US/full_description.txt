@@ -1,0 +1,5 @@
+Browse catalogs and your library, choose a stream from an addon, and play it in a native Android player. The web interface is built into the app. A local torrent engine handles supported streams on your device; torrent connections reveal your IP address to peers and trackers.
+
+Account and library sync use Stremio's service. The upstream core can report signed-in activity and remote notification interactions to that service. Addons contact their own providers. No films, series or subscriptions are included; use sources you have permission to access.
+
+Stremapk is an independent, unofficial client for Stremio. It is not affiliated with, sponsored by or endorsed by Stremio.
