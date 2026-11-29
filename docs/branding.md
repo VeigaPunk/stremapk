@@ -19,6 +19,6 @@
 
 ## Identity in the source and release
 
-[Brand masters and exporters](../branding/README.md#provenance-and-licence) identify the project's launcher, adaptive/monochrome layers, favicon, avatars, empty states and listing art. Original port art is distinct from the third-party fonts, subtitle preview and player control icons; their grants are in [NOTICE](../NOTICE.md). When the compatibility name is needed, use it in plain text, not as the app label. Keep genuine Stremio account, privacy, terms and code attribution references.
+[Brand masters and exporters](../branding/README.md#provenance-and-licence) identify the project's launcher, adaptive/monochrome layers, favicon, avatars, empty states and listing art. Original port art is distinct from the third-party fonts, subtitle preview and player control icons; their grants are in [NOTICE](NOTICE.md). When the compatibility name is needed, use it in plain text, not as the app label. Keep genuine Stremio account, privacy, terms and code attribution references.
 
 The interface is English only. `web/overlay/src/index.js` adjusts English self-identification without changing service or account names. The installed app's network disclosure and local license index belong in Help. A source license does not grant rights to market a fork using somebody else's mark. See the [0.2.0 evidence](review-0.2.0.md#seven-brand-and-consent-checks).

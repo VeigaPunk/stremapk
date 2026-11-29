@@ -5,6 +5,7 @@ from collections import defaultdict
 from hashlib import sha256
 from io import BytesIO, StringIO
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -86,8 +87,10 @@ def read_archive(origin, archive, parent=''):
 
 
 def gradle_inventory():
-    lines = run(['./gradlew', '-q', '-I', str(ROOT / 'scripts/licenses.init.gradle'),
-                 ':app:releaseLicenseInputs'], ROOT / 'android').splitlines()
+    gradle = ['./gradlew', '-q']
+    if os.environ.get('STREMAPK_GRADLE_OFFLINE') == '1':
+        gradle.append('--offline')
+    lines = run([*gradle, '-I', str(ROOT / 'scripts/licenses.init.gradle'), ':app:releaseLicenseInputs'], ROOT / 'android').splitlines()
     cache = Path(next(l.split('\t')[1] for l in lines if l.startswith('CACHE\t')))
     def licenses(gav, seen=()):
         if gav in seen:
