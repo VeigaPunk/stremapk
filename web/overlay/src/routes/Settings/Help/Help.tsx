@@ -1,7 +1,8 @@
 // Copyright (C) 2017-2026 Smart code 203358507
-// Modified for Stremapk (2026): identifies this unofficial client, points
+// Modified for Stremapk on 2026-11-29: identifies this unofficial client, points
 // support and source links at this project instead of Stremio's help desk,
-// and lists the license texts shipped inside the APK. GPL-2.0.
+// discloses network behaviour, and lists the license texts shipped inside the
+// APK. GPL-2.0.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -131,19 +132,19 @@ const Help = ({ streamingServer }: Props) => {
                     rowId={'privacyEvents'}
                     variant={'thin'}
                     label={'Usage events'}
-                    description={'When you are signed in, the bundled Stremio core can send usage events, including navigation, addon changes and playback information, linked to your account and this installation. In guest mode that event stream is off, but notification and experiment events can still be sent. Stremapk cannot switch these off yet.'}
+                    description={'When you are signed in, the bundled Stremio core can send usage events, including navigation, addon changes and playback information, linked to your account and this installation. In guest mode that event stream is off, but notification and experiment events can still be sent. Signed in or not, seek positions for some videos may be reported to Stremio. Stremapk cannot switch these off yet.'}
                 />
                 <Row
                     rowId={'privacyAddons'}
                     variant={'thin'}
                     label={'Addons'}
-                    description={'Every installed addon is a separate third-party service that receives your catalog, search and stream requests.'}
+                    description={'An addon receives the catalog, search and stream requests you make through it. The preinstalled addons are operated by Stremio; community addons such as Torrentio are separate third parties.'}
                 />
                 <Row
                     rowId={'privacyTorrents'}
                     variant={'thin'}
                     label={'Torrents'}
-                    description={'Torrent playback connects to peers, trackers and the DHT. They can see your IP address and what you are streaming.'}
+                    description={'Torrent playback contacts trackers, the DHT and peers. They see your IP address and which torrent you request, and parts of it may be uploaded to other peers while you watch.'}
                 />
             </Group>
             <Group title={t('SETTINGS_GROUP_LEGAL')}>

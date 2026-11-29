@@ -1,5 +1,5 @@
 // Copyright (C) 2017-2023 Smart code 203358507
-// Modified for Stremapk (2026): the web player is replaced by a bridge to the
+// Modified for Stremapk on 2026-11-29: the web player is replaced by a bridge to the
 // native Media3/ExoPlayer screen (window.StremioNative, see docs/contract.md).
 // The route stays mounted while native playback runs so the core Player model
 // stays loaded and receives TimeChanged/Ended from the native side. GPL-2.0.

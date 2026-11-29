@@ -85,9 +85,11 @@ screen is open.
 
 - Replace `src/routes/Player/Player.js` with a bridge screen. It still uses
   `usePlayer` to load the core player model, then calls `StremioNative.play`.
-- Auto-install Torrentio once after core/profile ready, unless an addon with
-  transport URL starting `https://torrentio.strem.fun/` or id
-  `com.stremio.torrentio.addon` is present.
+- Offer Torrentio once per account on the Board (`src/App/TorrentioPrompt.js`),
+  unless an addon with a transport URL on `torrentio.strem.fun` or id
+  `com.stremio.torrentio.addon` is present. No request to that host and no
+  `InstallAddon` dispatch happens before the user taps Install; declining is
+  remembered per account.
 - Theme is appended via `src/App/styles.less` or an imported `theme.less`; font
   files live in `src/assets/fonts/` and the APK web assets.
 - Do not change core logic, addon protocol, or the bridge contract.

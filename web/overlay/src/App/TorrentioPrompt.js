@@ -57,9 +57,16 @@ const TorrentioPrompt = () => {
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = React.useState(null);
 
+    // The profile can change (sign-in, sign-out) while a manifest request is in
+    // flight. An answer that arrives for another account must not install into
+    // the profile now loaded, nor record a choice it did not make.
+    const accountRef = React.useRef(account);
+    accountRef.current = account;
+
     React.useEffect(() => {
         setDecided(readChoice(account));
         setError(null);
+        setBusy(false);
     }, [account]);
 
     const dismiss = React.useCallback(() => {
@@ -68,6 +75,7 @@ const TorrentioPrompt = () => {
     }, [account]);
 
     const install = React.useCallback(() => {
+        const stillCurrent = () => accountRef.current === account;
         setBusy(true);
         setError(null);
         fetch(TORRENTIO_MANIFEST_URL)
@@ -78,6 +86,9 @@ const TorrentioPrompt = () => {
                 return response.json();
             })
             .then((manifest) => {
+                if (!stillCurrent()) {
+                    return;
+                }
                 core.transport.dispatch({
                     action: 'Ctx',
                     args: {
@@ -92,11 +103,16 @@ const TorrentioPrompt = () => {
                 setDecided(true);
             })
             .catch((installError) => {
+                if (!stillCurrent()) {
+                    return;
+                }
                 console.error('Torrentio install failed: ', installError);
                 setError('Could not reach Torrentio. Check your connection and try again.');
             })
             .finally(() => {
-                setBusy(false);
+                if (stillCurrent()) {
+                    setBusy(false);
+                }
             });
     }, [core.transport, account]);
 

@@ -1,5 +1,5 @@
 // Copyright (C) 2017-2026 Smart code 203358507
-// Modified for Stremapk (2026): the bundle ships inside the APK, so the Workbox
+// Modified for Stremapk on 2026-11-29: the bundle ships inside the APK, so the Workbox
 // service worker is never registered. A controlling worker would serve stale
 // precached assets after an APK update and turns the core worker script into a
 // blob: URL, which breaks stremio-core-web's wasm loader. GPL-2.0.
