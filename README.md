@@ -1,8 +1,10 @@
 # Stremapk
 
-An independent, unofficial Android client for Stremio. It is not affiliated with, sponsored by or endorsed by Stremio. **Owner-only development builds. Do not send an APK to testers, publish a pre-release, or submit it to a store.** See the [release gate](docs/licensing.md).
+An independent, unofficial Android client for Stremio. It is not affiliated with, sponsored by or endorsed by Stremio. **Owner-only development builds: install from the owner's machine. No APK for testers, stores, or GitHub Releases, even private.** A private tag and text-only notes may identify the tested source and local APK hash. See the [delivery rules](docs/licensing.md#private-delivery-a-tag-is-not-an-apk).
 
-The app packages a pinned, modified [Stremio Web](https://github.com/Stremio/stremio-web/tree/9f0c1362a2f642edeb95115488811a18470b8fb1) interface in a WebView. A native Media3 player handles playback, and an in-process libtorrent4j server on loopback serves supported torrent streams. Account and library features use Stremio's services. Addons are independent content providers; no movies, series or service subscriptions are included. Torrent connections disclose the device's IP address to peers and trackers. See the [architecture](docs/architecture.md) and [network disclosures](docs/fdroid.md#network-behavior-at-the-audited-pin).
+The app packages a pinned, modified [Stremio Web](https://github.com/Stremio/stremio-web/tree/9f0c1362a2f642edeb95115488811a18470b8fb1) interface in a WebView. **The interface is English only; audio and subtitle language preferences are separate.** A native Media3 player handles playback, and an in-process libtorrent4j server on loopback serves supported torrent streams. Accounts and libraries use Stremio's services; community addons are independent providers. No movies, series or subscriptions are included. See the [architecture](docs/architecture.md) and [network disclosures](docs/fdroid.md#network-behavior-at-the-audited-pin).
+
+**Before installing:** Stremio's bundled core can send account-linked navigation, addon and playback events when signed in, notification/experiment events even as a guest, and qualifying seek reports in either mode. There is no telemetry switch in this build. Addons receive the requests you make through them; torrent discovery exposes IP addresses, and peers may receive file pieces from the device. The [0.2.0 review](docs/review-0.2.0.md) separates observed APK contents from source-inferred network behavior.
 
 ## Build from a clean clone
 

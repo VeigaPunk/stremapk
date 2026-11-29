@@ -92,7 +92,7 @@ side-channel-weakmap@1.0.2	MIT	true	true	Jordan Harband <ljharb@gmail.com>	LICEN
 side-channel@1.1.0	MIT	true	true	Jordan Harband <ljharb@gmail.com>	LICENSE
 simple-swizzle@0.2.4	MIT	true	false	Qix (http://github.com/qix-)	LICENSE
 spatial-navigation-polyfill@1.2.0	MIT	true	true	Jihye Hong <jh.hong@lge.com>	LICENSE.md
-stremio-translations@1.58.0	MIT	true	true	Ivo Georgiev	No root license file
+stremio-translations@1.58.0	MIT	true	false	Ivo Georgiev	No root license file
 thirty-two@1.0.2	Unknown	true	true	Chris Umbel <chris@chrisumbel.com>	LICENSE.txt
 tslib@2.8.1	0BSD	true	true	Microsoft Corp.	CopyrightNotice.txt, LICENSE.txt
 typescript@5.9.3	Apache-2.0	true	false	Microsoft Corp.	LICENSE.txt

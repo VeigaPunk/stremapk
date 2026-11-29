@@ -1,10 +1,6 @@
 # Stremapk 0.1.0 — private test build
 
-**OWNER-ONLY TEST BUILD. NOT FOR PUBLIC DISTRIBUTION OR EXTERNAL TESTERS.**
-The release is gated on the GPL-2.0 / Apache-2.0 compatibility review recorded in
-[`docs/licensing.md`](https://github.com/VeigaPunk/stremapk/blob/main/docs/licensing.md).
-Do not republish the APK, hand it to outside testers, or flip the repository
-public until that gate is cleared.
+**Historical owner-only test.** This private pre-release originally carried an APK. That is not the current delivery procedure: [the release gate](licensing.md#private-delivery-a-tag-is-not-an-apk) permits a private source tag and text-only notes with hashes, not a hosted APK, even with no collaborators. Install only from the owner's own build machine. The historical asset is not clearance or precedent for any other copy; the owner should remove it and retain its hash.
 
 ## What this is
 

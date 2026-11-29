@@ -1,6 +1,6 @@
 # Third-party notices
 
-Stremapk is an unofficial client for Stremio; it is not affiliated with, sponsored by or endorsed by Stremio. Stremio Web © 2017–2026 Smart Code OOD; port modifications by Stremapk contributors. Keep upstream authors' notices. `GPL-2.0-only` describes our conservative treatment of the port source, not a relicense of its components or permission to distribute this combination. **Owner use only.** [Release gate and corresponding source](docs/licensing.md) · [brand and attribution rules](docs/branding.md).
+Stremapk is an unofficial client for Stremio; it is not affiliated with, sponsored by or endorsed by Stremio. Stremio Web © 2017–2026 Smart Code OOD; port modifications by Stremapk contributors. Keep upstream authors' notices. `GPL-2.0-only` describes our conservative treatment of the port source, not a relicense of its components or permission to distribute this combination. **Owner use on the owner's devices only: direct local installation; private source tags and text notes, no hosted APK or external testers.** [Release gate and corresponding source](docs/licensing.md) · [brand and attribution rules](docs/branding.md).
 
 | Component | Pinned evidence | Notices shipped in `assets/licenses/` |
 |---|---|---|

@@ -92,7 +92,6 @@ dependencies {
 
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
 
@@ -107,6 +106,4 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35")
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
 }
