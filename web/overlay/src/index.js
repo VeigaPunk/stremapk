@@ -39,6 +39,7 @@ const SELF_IDENTITY_KEYS = [
     'STORAGE_FULL_TEXT',
     'EXTERNAL_OPENING_YOUTUBE',
     'EXTERNAL_OPENING_APP',
+    'EXTERNAL_PLAYER_HINT',
 ];
 Object.values(translations).forEach(({ translation }) => {
     SELF_IDENTITY_KEYS.forEach((key) => {

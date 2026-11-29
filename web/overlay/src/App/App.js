@@ -1,5 +1,5 @@
 // Copyright (C) 2017-2023 Smart code 203358507
-// Modified for Stremapk (2026): mounts AutoInstallTorrentio (GPL-2.0).
+// Modified for Stremapk (2026): mounts the opt-in TorrentioPrompt (GPL-2.0).
 
 require('spatial-navigation-polyfill');
 const React = require('react');

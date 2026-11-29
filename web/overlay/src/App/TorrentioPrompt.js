@@ -108,8 +108,10 @@ const TorrentioPrompt = () => {
         <div className={styles['torrentio-prompt']} role={'dialog'} aria-label={'Install Torrentio'}>
             <div className={styles['title']}>Add Torrentio?</div>
             <div className={styles['text']}>
-                Torrentio is a third-party community addon that lists torrent streams.
-                It is not made or endorsed by Stremio or Stremapk.
+                Torrentio is a third-party community addon, served from {TORRENTIO_HOST},
+                that lists torrent streams. It is not made or endorsed by Stremio or Stremapk.
+                Installing contacts that host and adds it to your addons, which sync to your
+                Stremio account when you are signed in.
             </div>
             {error !== null ? <div className={styles['error']}>{error}</div> : null}
             <div className={styles['actions']}>

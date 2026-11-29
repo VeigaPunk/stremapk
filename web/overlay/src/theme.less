@@ -123,6 +123,14 @@ html {
 
 .module(search-bar-container, {
     border: @hairline;
+
+    // A phone-width bar cannot hold the whole hint: end it with an ellipsis
+    // instead of cutting a word in half.
+    input, [class^="placeholder-label-"], [class*=" placeholder-label-"] {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
 });
 
 // Upstream dims Uninstall to 0.3; on OLED that is unreadable. Keep it quiet

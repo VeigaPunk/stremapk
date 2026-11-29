@@ -120,6 +120,32 @@ const Help = ({ streamingServer }: Props) => {
                     <RowButton label={t('SETTINGS_COPY_DETAILS')} onClick={onCopyDetails} />
                 </Row>
             </Group>
+            <Group title={'Privacy and network'}>
+                <Row
+                    rowId={'privacyService'}
+                    variant={'thin'}
+                    label={'Stremio service'}
+                    description={'Sign-in, library sync and the default catalogs are provided by Stremio under its own terms and privacy policy. Stremapk has no servers of its own.'}
+                />
+                <Row
+                    rowId={'privacyEvents'}
+                    variant={'thin'}
+                    label={'Usage events'}
+                    description={'When you are signed in, the bundled Stremio core can send usage events, including navigation, addon changes and playback information, linked to your account and this installation. In guest mode that event stream is off, but notification and experiment events can still be sent. Stremapk cannot switch these off yet.'}
+                />
+                <Row
+                    rowId={'privacyAddons'}
+                    variant={'thin'}
+                    label={'Addons'}
+                    description={'Every installed addon is a separate third-party service that receives your catalog, search and stream requests.'}
+                />
+                <Row
+                    rowId={'privacyTorrents'}
+                    variant={'thin'}
+                    label={'Torrents'}
+                    description={'Torrent playback connects to peers, trackers and the DHT. They can see your IP address and what you are streaming.'}
+                />
+            </Group>
             <Group title={t('SETTINGS_GROUP_LEGAL')}>
                 <LinkRow label={`Stremio · ${t('TERMS_OF_SERVICE')}`} href={'https://www.stremio.com/tos'} />
                 <LinkRow label={`Stremio · ${t('PRIVACY_POLICY')}`} href={'https://www.stremio.com/privacy'} />
