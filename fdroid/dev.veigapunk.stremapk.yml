@@ -13,7 +13,7 @@ Builds:
   - versionName: 0.1.0
     versionCode: 1
     disable: Private source; licensing, assets and source-built WASM not cleared
-    commit: 267b6ab004f301fece3b802c6a496d552f8e6599
+    commit: 5c17fe365295ecea9c57966f244f599c459bcf46
     subdir: android/app
     gradle:
       - yes
