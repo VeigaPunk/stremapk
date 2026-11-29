@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 286" width="500" height="286">
+<title>Stremapk calendar placeholder: a month grid, today marked</title>
+<g fill="none" stroke="#E7EFF9" stroke-opacity="0.28" stroke-width="3">
+<rect x="31.5" y="36.5" width="54" height="46"/>
+<rect x="93.5" y="36.5" width="54" height="46"/>
+<rect x="155.5" y="36.5" width="54" height="46"/>
+<rect x="217.5" y="36.5" width="54" height="46"/>
+<rect x="279.5" y="36.5" width="54" height="46"/>
+<rect x="341.5" y="36.5" width="54" height="46"/>
+<rect x="403.5" y="36.5" width="54" height="46"/>
+<rect x="31.5" y="90.5" width="54" height="46"/>
+<rect x="93.5" y="90.5" width="54" height="46"/>
+<rect x="155.5" y="90.5" width="54" height="46"/>
+<rect x="217.5" y="90.5" width="54" height="46"/>
+<rect x="279.5" y="90.5" width="54" height="46"/>
+<rect x="341.5" y="90.5" width="54" height="46"/>
+<rect x="403.5" y="90.5" width="54" height="46"/>
+<rect x="31.5" y="144.5" width="54" height="46"/>
+<rect x="93.5" y="144.5" width="54" height="46"/>
+<rect x="155.5" y="144.5" width="54" height="46"/>
+<rect x="279.5" y="144.5" width="54" height="46"/>
+<rect x="341.5" y="144.5" width="54" height="46"/>
+<rect x="403.5" y="144.5" width="54" height="46"/>
+<rect x="31.5" y="198.5" width="54" height="46"/>
+<rect x="93.5" y="198.5" width="54" height="46"/>
+<rect x="155.5" y="198.5" width="54" height="46"/>
+<rect x="217.5" y="198.5" width="54" height="46"/>
+<rect x="279.5" y="198.5" width="54" height="46"/>
+<rect x="341.5" y="198.5" width="54" height="46"/>
+<rect x="403.5" y="198.5" width="54" height="46"/>
+</g>
+<g fill="#E7EFF9" fill-opacity="0.16">
+<rect x="96" y="93" width="49" height="41"/>
+<rect x="344" y="147" width="49" height="41"/>
+<rect x="158" y="201" width="49" height="41"/>
+</g>
+<rect x="216" y="143" width="57" height="49" fill="#7B5BF5"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+<title>Stremapk empty state: an empty selection with the cursor waiting</title>
+<g fill="none" stroke="#E7EFF9" stroke-opacity="0.45" stroke-width="12" stroke-linejoin="miter">
+<path d="M100,86 H72 V214 H100"/>
+<path d="M200,86 H228 V214 H200"/>
+</g>
+<rect x="100" y="118" width="26" height="64" fill="#7B5BF5"/>
+</svg>
