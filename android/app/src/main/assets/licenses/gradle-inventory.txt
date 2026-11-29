@@ -38,8 +38,6 @@ androidx.compose.ui:ui-graphics-android:1.9.4	The Apache Software License, Versi
 androidx.compose.ui:ui-graphics:1.9.4	The Apache Software License, Version 2.0	metadata only
 androidx.compose.ui:ui-text-android:1.9.4	The Apache Software License, Version 2.0	ui-text.aar sha256:c456cbff1eb863b3fda101330f962268f7df1984f7f9b0f5302ebe6461b055aa
 androidx.compose.ui:ui-text:1.9.4	The Apache Software License, Version 2.0	metadata only
-androidx.compose.ui:ui-tooling-preview-android:1.9.4	The Apache Software License, Version 2.0	ui-tooling-preview.aar sha256:8b3ba9329308ff61e0f69554fd7b5462757cf8b1b4a186c1fb9c201b60e78837
-androidx.compose.ui:ui-tooling-preview:1.9.4	The Apache Software License, Version 2.0	metadata only
 androidx.compose.ui:ui-unit-android:1.9.4	The Apache Software License, Version 2.0	ui-unit.aar sha256:26e943da2cbaa4b6c9c20c4b12cc390f64dbc66f3991834665f185da31bd33a5
 androidx.compose.ui:ui-unit:1.9.4	The Apache Software License, Version 2.0	metadata only
 androidx.compose.ui:ui-util-android:1.9.4	The Apache Software License, Version 2.0	ui-util.aar sha256:50f8fd06f7827c36bbe39b55f26c009633456fd1d520791cd1dbec024733d2c5

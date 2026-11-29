@@ -1032,7 +1032,6 @@ androidx.compose.ui:ui-graphics-android:1.9.4: META-INF/androidx/compose/ui/ui-g
 androidx.compose.ui:ui-graphics-android:1.9.4: lint.jar!META-INF/androidx/compose/ui/ui-graphics-lint/LICENSE.txt
 androidx.compose.ui:ui-text-android:1.9.4: META-INF/androidx/compose/ui/ui-text/LICENSE.txt
 androidx.compose.ui:ui-text-android:1.9.4: lint.jar!META-INF/androidx/compose/ui/ui-text-lint/LICENSE.txt
-androidx.compose.ui:ui-tooling-preview-android:1.9.4: META-INF/androidx/compose/ui/ui-tooling-preview/LICENSE.txt
 androidx.compose.ui:ui-unit-android:1.9.4: META-INF/androidx/compose/ui/ui-unit/LICENSE.txt
 androidx.compose.ui:ui-util-android:1.9.4: META-INF/androidx/compose/ui/ui-util/LICENSE.txt
 androidx.core:core-ktx:1.17.0: META-INF/androidx/core/core-ktx/LICENSE.txt

@@ -1,5 +1,5 @@
-Browse catalogs and your library, choose a stream from an addon, and play it in a native Android player. The web interface is built into the app. A local torrent engine handles supported streams on your device; torrent connections reveal your IP address to peers and trackers.
+Browse catalogs and your library, choose an addon stream and play it in a native Android player. The built-in interface is English only; audio and subtitle language preferences are separate. Torrent playback exposes your IP address and requested torrent to trackers, peers and the distributed hash table. Peers may receive pieces from your device.
 
-Account and library sync use Stremio's service. The upstream core can report signed-in activity and remote notification interactions to that service. Addons contact their own providers. No films, series or subscriptions are included; use sources you have permission to access.
+Sign-in and library sync use Stremio's service. The bundled core can send account-linked usage and playback events when signed in, notification and experiment events even as a guest, and qualifying seek reports in either mode. There is no analytics switch. An addon receives the requests you make through it. Torrentio is an optional community addon, not part of Stremio or Stremapk. No films, series or subscriptions are included; use only sources you have permission to access and share.
 
 Stremapk is an independent, unofficial client for Stremio. It is not affiliated with, sponsored by or endorsed by Stremio.
