@@ -13,7 +13,7 @@ What Stremapk 0.3.0 contacts, and when. Stremapk has no servers of its own. Thes
 | Torrentio, `torrentio.strem.fun` | **First run, without a prompt:** the app downloads `https://torrentio.strem.fun/manifest.json` and installs the addon. After that, whenever you open a title. | The manifest request, then the type and ID of each title you open. When signed in, the installed addon is synced to your Stremio account. Torrentio is a community addon, not part of Stremio or Stremapk. |
 | Other addons | When you browse or open a title | The catalog, search and stream requests you make through that addon. |
 | Stream and subtitle hosts | When you play a stream | The native player requests the stream you picked (with its HLS/DASH segments) and at most one external subtitle at a time, with the User-Agent `Stremapk/<version>`. |
-| BitTorrent trackers, DHT nodes and peers | Torrent networking runs while a torrent stream is in use, and may start when the app opens. | Your IP address and the torrent's info-hash. Pieces may be uploaded to peers, without a rate cap, while the stream is in use and for about 15 seconds after. |
+| BitTorrent trackers, DHT nodes and peers | The BitTorrent session and its DHT start with the app; trackers and peers of a torrent are contacted while you play it. | Your IP address, and for a torrent you play its info-hash. Pieces may be uploaded to peers, without a rate cap, while the stream is in use and for about 15 seconds after. |
 
 There is no switch for the usage reporting: it is built into Stremio's core, which Stremapk builds unmodified. Guest mode stops `/api/events`, not the other reports. Sentry error reporting in Stremio Web is not initialized because the build sets no DSN.
 

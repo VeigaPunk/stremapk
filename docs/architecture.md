@@ -21,7 +21,7 @@ PlayerActivity (native, launched from the web player route)
 
 The HTTP listener binds only to `127.0.0.1:11470`. It refuses a foreign `Origin` or a non-loopback `Host`, and torrent byte routes also need a per-launch key that only the native player sends, never JavaScript. Other apps on the device can still reach the settings endpoints. `/network-info` lists no interfaces, so no remote HTTPS endpoint is offered. The app waits for its own listener before loading the web bundle. Details: [contract](contract.md).
 
-The **peer** side is separate: libtorrent opens its own TCP/uTP and DHT sockets on OS-assigned ports on all interfaces. Torrent networking runs while a torrent stream is in use, and may start when the app opens. About 15 seconds after its last request a torrent is paused; with no active torrent the DHT stops.
+The **peer** side is separate: libtorrent opens its own TCP/uTP and DHT sockets on OS-assigned ports on all interfaces. The BitTorrent session starts with the app, with the DHT on and UPnP, NAT-PMP and local peer discovery off, so the first stream starts quickly. A torrent is paused about 15 seconds after its last request.
 
 ## Why a native player
 
