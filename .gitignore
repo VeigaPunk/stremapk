@@ -20,3 +20,6 @@ build/
 .tower/
 .DS_Store
 *.log
+
+# Release artifacts
+dist/
