@@ -195,6 +195,23 @@ internal fun mediaType(filename: String): String = when (filename.substringAfter
     else -> "application/octet-stream"
 }
 
+/**
+ * stremio-core ships a default "Local Files" addon at `/local-addon/manifest.json` on this
+ * port. This client does not scan device files, so it answers as a valid addon with no
+ * results instead of failing every stream request with 404. Body for [rawPath], or null
+ * when the path is not part of that addon (404).
+ */
+internal fun localAddonResponse(rawPath: String): String? = when {
+    rawPath == "/local-addon/manifest.json" -> LOCAL_ADDON_MANIFEST
+    localAddonStream.matches(rawPath) -> """{"streams":[]}"""
+    else -> null
+}
+
+private val localAddonStream = Regex("/local-addon/stream/[^/]+/[^/]+\\.json")
+
+/** Same id, version and resources as the descriptor bundled in stremio-core. */
+private const val LOCAL_ADDON_MANIFEST = """{"id":"org.stremio.local","version":"1.10.0","name":"Local Files (without catalog support)","description":"This Android client does not search device files, so this addon never lists streams.","types":["movie","series","other"],"resources":[{"name":"meta","types":["other"],"idPrefixes":["local:","bt:"]},{"name":"stream","types":["movie","series"],"idPrefixes":["tt"]}],"catalogs":[],"behaviorHints":{"adult":false,"p2p":false,"configurable":false,"configurationRequired":false}}"""
+
 /** Idle torrents to delete, least recently used first, so that cached bytes fit [budget] (null = unbounded). */
 internal fun <K> evictionOrder(lruFirst: List<Triple<K, Boolean, Long>>, budget: Long?): List<K> {
     if (budget == null) return emptyList()

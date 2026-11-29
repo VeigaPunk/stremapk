@@ -3,6 +3,9 @@
 // native Media3/ExoPlayer screen (window.StremioNative, see docs/contract.md).
 // The route stays mounted while native playback runs so the core Player model
 // stays loaded and receives TimeChanged/Ended from the native side. GPL-2.0.
+// Modified for Stremapk on 2026-11-29: streams the core routes through the
+// streaming server's /proxy (behaviorHints.proxyHeaders) are passed to the native
+// player as the direct URL plus request headers and a content type hint.
 
 const React = require('react');
 const { useParams, useNavigate } = require('react-router');
@@ -75,6 +78,54 @@ const subtitleTracks = (lists) => {
     }, []);
 };
 
+// Upstream plays streams with behaviorHints.proxyHeaders through the streaming
+// server's /proxy route, and the core already rewrites their URL to
+// `/proxy/d=<origin>&h=<name>:<value>&r=<name>:<value><path><search>`. This server
+// has no proxy: the native player gets the direct URL and applies the request
+// headers itself (docs/contract.md §2).
+const PROXY_PREFIX = `${STREAMING_SERVER_URL}/proxy/`;
+
+const headerPairs = (values) => Object.fromEntries(values
+    .map((value) => {
+        const colon = value.indexOf(':');
+        return colon > 0 ? [value.slice(0, colon), value.slice(colon + 1)] : null;
+    })
+    .filter((pair) => pair !== null));
+
+const parseProxyUrl = (url) => {
+    if (typeof url !== 'string' || !url.startsWith(PROXY_PREFIX)) {
+        return null;
+    }
+    const rest = url.slice(PROXY_PREFIX.length);
+    const slash = rest.indexOf('/');
+    const options = new URLSearchParams(slash === -1 ? rest : rest.slice(0, slash));
+    const origin = options.get('d');
+    if (!isHttpUrl(origin)) {
+        return null;
+    }
+    return {
+        url: `${origin.replace(/\/+$/, '')}${slash === -1 ? '/' : rest.slice(slash)}`,
+        proxyHeaders: { request: headerPairs(options.getAll('h')), response: headerPairs(options.getAll('r')) },
+    };
+};
+
+const requestHeaders = (proxyHeaders) => {
+    const request = proxyHeaders?.request;
+    if (request === null || typeof request !== 'object' || Array.isArray(request)) {
+        return {};
+    }
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => typeof value === 'string'));
+};
+
+const contentTypeHint = (proxyHeaders) => {
+    const response = proxyHeaders?.response;
+    if (response === null || typeof response !== 'object') {
+        return null;
+    }
+    const entry = Object.entries(response).find(([name, value]) => name.toLowerCase() === 'content-type' && typeof value === 'string');
+    return entry ? entry[1] : null;
+};
+
 const pad = (value) => String(value).padStart(2, '0');
 
 // Returns { payload } for the native player, { externalUrl } for streams it
@@ -89,9 +140,13 @@ const buildLaunch = (player, settings) => {
     const infoHash = typeof stream.infoHash === 'string' ? stream.infoHash.toLowerCase() : magnet?.infoHash ?? null;
     const fileIdx = typeof stream.fileIdx === 'number' ? stream.fileIdx : null;
     const filename = stream.behaviorHints?.filename ?? selected.behaviorHints?.filename;
+    const proxied = infoHash === null ? parseProxyUrl(stream.url) : null;
+    const proxyHeaders = proxied?.proxyHeaders ?? stream.behaviorHints?.proxyHeaders ?? selected.behaviorHints?.proxyHeaders;
 
     let url = null;
-    if (isHttpUrl(stream.url)) {
+    if (proxied !== null) {
+        url = proxied.url;
+    } else if (isHttpUrl(stream.url)) {
         // Core already resolved torrents to the local streaming server URL.
         url = infoHash !== null && stream.url.startsWith(STREAMING_SERVER_URL) ? withTrackers(stream.url, trackers) : stream.url;
     } else if (infoHash !== null) {
@@ -128,10 +183,11 @@ const buildLaunch = (player, settings) => {
             infoHash,
             fileIdx,
             trackers,
-            behaviorHints: stream.behaviorHints ?? selected.behaviorHints ?? null,
             subtitles: subtitleTracks([player.subtitles ?? [], stream.subtitles ?? selected.subtitles ?? []]),
             audioLanguage: settings?.audioLanguage ?? null,
             subtitlesLanguage: settings?.subtitlesLanguage ?? null,
+            requestHeaders: infoHash === null ? requestHeaders(proxyHeaders) : {},
+            contentType: infoHash === null ? contentTypeHint(proxyHeaders) : null,
         }
     };
 };
