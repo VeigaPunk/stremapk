@@ -138,7 +138,7 @@ const Help = ({ streamingServer }: Props) => {
                     rowId={'privacyAddons'}
                     variant={'thin'}
                     label={'Addons'}
-                    description={'An addon receives the catalog, search and stream requests you make through it. The preinstalled addons are operated by Stremio; community addons such as Torrentio are separate third parties.'}
+                    description={'An addon receives the catalog, search and stream requests you make through it. Stremio supplies the default addon list; some of those requests go to its services, and Local Files points to this device. Community addons such as Torrentio contact independent providers.'}
                 />
                 <Row
                     rowId={'privacyTorrents'}
