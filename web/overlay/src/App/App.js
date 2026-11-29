@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2023 Smart code 203358507
-// Modified for Stremapk (2026): mounts AutoInstallTorrentio (GPL-2.0).
+// Modified for Stremapk on 2026-11-29: mounts the opt-in TorrentioPrompt; the
+// interface language no longer follows the profile setting (English only). GPL-2.0.
 
 require('spatial-navigation-polyfill');
 const React = require('react');
@@ -107,10 +108,6 @@ const App = () => {
     }, [services]);
 
     React.useEffect(() => {
-        if (typeof profile.settings?.interfaceLanguage === 'string') {
-            i18n.changeLanguage(profile.settings.interfaceLanguage);
-        }
-
         if (typeof profile.settings?.gamepadSupport === 'boolean') {
             setGamepadSupportEnabled(profile.settings.gamepadSupport);
         }

@@ -1,5 +1,5 @@
 // Copyright (C) 2017-2026 Smart code 203358507
-// Modified for Stremapk (2026): playback runs in the native Media3 player, so
+// Modified for Stremapk on 2026-11-29: playback runs in the native Media3 player, so
 // only the options it honours are shown. The web player's subtitle styling,
 // keyboard seek steps, next-video popup and external-player options are
 // removed from this page. GPL-2.0.
