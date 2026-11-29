@@ -1,0 +1,104 @@
+// Copyright (C) 2026 Stremapk contributors
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// Minimal OLED screen shown behind the native player.
+
+.player-bridge {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--safe-area-inset-top) var(--safe-area-inset-right) var(--safe-area-inset-bottom) var(--safe-area-inset-left);
+    background-color: #000;
+    color: var(--primary-foreground-color);
+
+    .back-button {
+        position: absolute;
+        top: calc(var(--safe-area-inset-top) + 0.75rem);
+        left: calc(var(--safe-area-inset-left) + 0.75rem);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 3.25rem;
+        height: 3.25rem;
+        min-width: 44px;
+        min-height: 44px;
+        border-radius: var(--border-radius);
+
+        .icon {
+            width: 1.75rem;
+            height: 1.75rem;
+            color: var(--primary-foreground-color);
+            opacity: 0.8;
+        }
+
+        &:focus, &:active {
+            background-color: var(--overlay-color);
+        }
+    }
+
+    .status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        max-width: 32rem;
+        padding: 0 2rem;
+        text-align: center;
+    }
+
+    .title {
+        font-size: 1.1rem;
+        font-weight: 700;
+        max-height: 2.8em;
+        line-height: 1.4em;
+    }
+
+    .message {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.95rem;
+        opacity: 0.6;
+    }
+
+    .spinner {
+        width: 0.9rem;
+        height: 0.9rem;
+        border: 2px solid var(--overlay-color);
+        border-top-color: var(--primary-accent-color);
+        border-radius: 50%;
+        animation: player-bridge-spin 0.9s linear infinite;
+    }
+
+    .error {
+        font-size: 0.95rem;
+        line-height: 1.5em;
+        color: var(--danger-accent-color);
+    }
+
+    .retry-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 8rem;
+        min-height: 44px;
+        padding: 0 1.5rem;
+        border: 1px solid var(--primary-accent-color);
+        border-radius: var(--border-radius);
+        color: var(--primary-foreground-color);
+        font-weight: 700;
+
+        &:focus, &:active {
+            background-color: var(--primary-accent-color);
+        }
+    }
+}
+
+@keyframes player-bridge-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
