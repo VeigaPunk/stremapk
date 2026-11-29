@@ -12,7 +12,7 @@ import { Group, LinkRow, Row, RowButton } from '../components';
 import styles from './Help.less';
 import licenseStyles from './Licenses.less';
 
-const PROJECT_URL = 'https://github.com/VeigaPunk/stremapk';
+const PROJECT_URL = 'https://github.com/VeigaPunk/stremapk-android';
 const LICENSES_PATH = '/licenses/';
 
 type Props = {

@@ -1,6 +1,6 @@
 # Integration contracts
 
-These are the only cross-owner interfaces. Change them here first.
+These interfaces connect the WebView, native player and streaming server.
 
 ## 1. Streaming server (server/)
 

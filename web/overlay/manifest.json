@@ -1,7 +1,7 @@
 {
     "name": "Stremapk",
     "short_name": "Stremapk",
-    "description": "Unofficial minimal Android client for Stremio",
+    "description": "An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio.",
     "background_color": "#000000",
     "theme_color": "#000000",
     "orientation": "any",
