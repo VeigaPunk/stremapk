@@ -1,29 +1,31 @@
 Categories:
   - Multimedia
 License: GPL-2.0-only
-SourceCode: https://github.com/VeigaPunk/stremapk
-IssueTracker: https://github.com/VeigaPunk/stremapk/issues
+SourceCode: https://github.com/VeigaPunk/stremapk-android
+IssueTracker: https://github.com/VeigaPunk/stremapk-android/issues
 
 AutoName: Stremapk
 
 RepoType: git
-Repo: https://github.com/VeigaPunk/stremapk.git
+Repo: https://github.com/VeigaPunk/stremapk-android.git
 
 Builds:
-  - versionName: 0.2.0
-    versionCode: 2
-    disable: Private source; licensing, assets and source-built WASM not cleared
-    commit: v0.2.0
+  - versionName: 0.2.1
+    versionCode: 3
+    commit: v0.2.1
     subdir: android/app
     gradle:
       - yes
     srclibs:
       - StremioWeb@9f0c1362a2f642edeb95115488811a18470b8fb1
+      - StremioCore@9d3dee7f58f5a8931039d220a27c4590769231c8
     prebuild:
-      - websrc=$(realpath $$StremioWeb$$)
+      - export STREMIO_WEB_SOURCE=$(realpath $$StremioWeb$$)
+      - export STREMIO_CORE_SOURCE=$(realpath $$StremioCore$$)
       - cd ../..
-      - PNPM_OFFLINE=1 scripts/fetch-web.sh "$websrc" 9f0c1362a2f642edeb95115488811a18470b8fb1
+      - PNPM_OFFLINE=1 scripts/fetch-web.sh "$STREMIO_WEB_SOURCE" 9f0c1362a2f642edeb95115488811a18470b8fb1
       - scripts/build-web.sh
+      - RUSTUP_TOOLCHAIN=1.95.0 scripts/license-inventory.py
     gradleprops:
       - unsignedRelease=true
 
@@ -35,5 +37,5 @@ AntiFeatures:
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.2.0
-CurrentVersionCode: 2
+CurrentVersion: 0.2.1
+CurrentVersionCode: 3

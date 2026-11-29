@@ -3,6 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+export LC_ALL=C TZ=UTC RUSTUP_TOOLCHAIN=1.95.0
 # Fonts are version-controlled inputs, not downloads at build time.
 (cd web/overlay/assets/fonts && sha256sum --check "$ROOT/scripts/fonts.sha256")
 for weight in Regular Bold; do
@@ -11,4 +12,5 @@ for weight in Regular Bold; do
 done
 scripts/fetch-web.sh
 scripts/build-web.sh
+scripts/license-inventory.py
 exec scripts/build-apk.sh "$@"

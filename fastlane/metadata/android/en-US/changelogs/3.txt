@@ -1,0 +1,1 @@
+First public release of this unofficial Android port of Stremio Web. The core and its JavaScript bindings are built from pinned source. Settings > Help links to the public Stremapk repository. The signed APK and its matching source archive are available together on the Releases page.

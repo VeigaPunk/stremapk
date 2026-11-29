@@ -1,8 +1,8 @@
-# Stremapk 0.2.0 — owner-only local test build
+# Stremapk 0.2.0 — private test build
 
 **This is an unofficial Android port of Stremio Web. Stremapk is not affiliated with, sponsored by or endorsed by Stremio.** For the official Android apps, see <https://www.stremio.com/downloads>.
 
-**Owner-only local test build. No APK is hosted or offered for redistribution. Install from the owner's build machine. Combined-binary distribution has not been cleared.** The reasons and the conditions for lifting this are in [the release gate](licensing.md#private-delivery-a-tag-is-not-an-apk) and [the 0.2.0 review](review-0.2.0.md).
+Historical release record: 0.2.0 was built for private testing. [Technical review](review-0.2.0.md) · [Current releases](https://github.com/VeigaPunk/stremapk-android/releases).
 
 ## Before installing
 
@@ -31,22 +31,12 @@
 | | |
 |---|---|
 | Version | 0.2.0 (versionCode 2), `dev.veigapunk.stremapk` |
-| APK built from | `5ed88394c01a7f04fb0ef08d7f948135c85df042`; tag `v0.2.0` adds only this file on top |
 | Stremio Web pin | `9f0c1362a2f642edeb95115488811a18470b8fb1`, patched through `web/overlay/` |
 | Core (prebuilt wasm) | `@stremio/stremio-core-web` 0.67.3, gitHead `9d3dee7f58f5a8931039d220a27c4590769231c8` |
 | Variant | release, not debuggable, minSdk 26, targetSdk 36, ABIs arm64-v8a, armeabi-v7a, x86_64 |
 | APK SHA-256 | `76199b3cc2c4c0cf7e1c33b0dc7309abf2cb9342c6fa23d92bc518202075533a` (64,950,665 bytes) |
-| Signing certificate | `CN=Stremapk Test, O=Stremapk, C=BR`, SHA-256 `c543ea71007cc200567a14a7892dd830cdd6d96471d31207c65dfcd38d099622` |
 
-The build is not bit-for-bit reproducible at this commit (`classes2.dex` and the baseline profile differ between clean builds), so the hash identifies this one APK, which exists only on the owner's machine.
-
-Install over USB from that machine:
-
-```sh
-adb install -r dist/Stremapk-0.2.0-universal.apk
-```
-
-The certificate is the same one 0.1.0 was signed with, so it installs over 0.1.0 and keeps its data.
+The APK digest identifies the historical test artifact, not a 0.2.1 release binary. Clean unsigned builds differed in `classes2.dex` and the baseline profile; cross-host reproducibility was not established.
 
 ## What was checked
 

@@ -42,7 +42,4 @@ so the web `/player` route is replaced by a bridge that launches
 
 ## Licensing
 
-Treat the bundled UI, bridge and native player/server as a combined work for
-release purposes. The Web UI pin alone is not complete corresponding source.
-See the [owner-only release gate](licensing.md) for the license conflict and
-required Android, Web, WASM/JNI, interface and build/installation sources.
+The UI, bridge and native player/server ship in one APK. Its matching source includes more than the Web UI pin. See the [license and source-delivery record](licensing.md) for the component grants, known compatibility issue and release source archive.

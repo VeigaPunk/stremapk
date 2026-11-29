@@ -1,20 +1,53 @@
 # Stremapk
 
-An independent, unofficial Android client for Stremio. It is not affiliated with, sponsored by or endorsed by Stremio. **Owner-only development builds: install from the owner's machine. No APK for testers, stores, or GitHub Releases, even private.** A private tag and text-only notes may identify the tested source and local APK hash. See the [delivery rules](docs/licensing.md#private-delivery-a-tag-is-not-an-apk).
+An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio.
+For the official apps, visit [Stremio Downloads](https://www.stremio.com/downloads).
 
-The app packages a pinned, modified [Stremio Web](https://github.com/Stremio/stremio-web/tree/9f0c1362a2f642edeb95115488811a18470b8fb1) interface in a WebView. **The interface is English only; audio and subtitle language preferences are separate.** A native Media3 player handles playback, and an in-process libtorrent4j server on loopback serves supported torrent streams. Accounts and libraries use Stremio's services; community addons are independent providers. No movies, series or subscriptions are included. See the [architecture](docs/architecture.md) and [network disclosures](docs/fdroid.md#network-behavior-at-the-audited-pin).
+License: [GPL-2.0-only](LICENSE) for the port source; third-party components retain their own licenses (see [NOTICE.md](NOTICE.md)).
 
-**Before installing:** Stremio's bundled core can send account-linked navigation, addon and playback events when signed in, notification/experiment events even as a guest, and qualifying seek reports in either mode. There is no telemetry switch. Addons receive the requests you make through them. Playing a torrent exposes your IP address and torrent identifier to participating peers, trackers and DHT nodes. Your device can upload pieces to peers while the stream is in use and briefly after its last request. See the [device and network review](docs/review-0.2.0.md#device-and-network-boundaries).
+**Download:** The signed APK and its corresponding source archive are on the [Releases page](https://github.com/VeigaPunk/stremapk-android/releases). Verify both against the release's `SHA256SUMS.txt`. You can also build and run your own copy.
 
-## Build from a clean clone
+**Anti-features:** **Tracking** — the unmodified core can report usage by default. **NonFreeNet** — account and library sync use Stremio's hosted service. See [network and privacy](#network-and-privacy) and the [combined-binary licensing record](docs/licensing.md).
 
-Use Git, Bash, GNU coreutils, Python 3, JDK 21, Android SDK platform 36 and Build Tools 35.0.0/36.0.0. Use Node 24.21.0 and pnpm 11.8.0 on PATH (on the development host, `export PATH="$HOME/.local/share/fnm/aliases/default/bin:$PATH"`). The Gradle 8.13 wrapper is tracked. The first build needs network access for the pinned web source, npm dependencies, wrapper and Google/Maven Central artifacts. The two font faces are tracked: no font download or release signing credentials are needed.
+## What it is
+
+Stremapk packages a pinned [Stremio Web](https://github.com/Stremio/stremio-web/tree/9f0c1362a2f642edeb95115488811a18470b8fb1) interface inside an Android WebView. You can browse catalogs and your library, select a stream from an addon, and play it with the native Media3 player. An in-process libtorrent4j server handles supported torrents. The project supplies no films, series or subscriptions. See [architecture](docs/architecture.md).
+
+## Build from source
+
+Install Git, Bash, GNU coreutils, tar, gzip, rsync, Python 3.12+, JDK 21, Android SDK platform 36 and Build Tools 35.0.0/36.0.0. Use Node 24.21.0, pnpm 11.8.0, Rust 1.95.0 with `wasm32-unknown-unknown`, wasm-pack 0.15.0 and Binaryen 130. The wrapper downloads Gradle 8.13. The first build also needs the pinned npm, Cargo and Maven dependencies; it does not need private credentials or signing keys.
+
+Extract `Stremapk-0.2.1-source.tar.gz` and run `scripts/build-from-source.sh` inside `Stremapk-0.2.1/` with the SDK configured as below. The script uses the Web and core source trees inside the archive. Alternatively, build the same tag from Git:
 
 ```sh
+git clone --branch v0.2.1 https://github.com/VeigaPunk/stremapk-android.git
+cd stremapk-android
 export ANDROID_HOME="$HOME/Android/Sdk"  # or configure android/local.properties
 scripts/build-from-source.sh
 ```
 
-This replaces the **disposable** `web/upstream` checkout with the pinned sources plus `web/overlay`, installs the frozen pnpm lock, builds and copies the web assets, then builds the APK at `android/app/build/outputs/apk/release/`. Edit overlays, not that checkout. For an isolated build without developer signatures use `scripts/build-from-source.sh -PunsignedRelease=true`. An unsigned APK must be signed to install. The ordinary release task retains local behavior: it uses `android/keystore.properties` when available or the debug key otherwise. A debug-signed APK is not a release credential. An Android-only `assemble` does **not** build the JS bundle.
+The script verifies the Web and Rust source revisions, applies `web/overlay` to a disposable copy, rebuilds the core WASM and its matching JavaScript, bundles the Web UI, regenerates the notices, then assembles the Android release variant. Edit the overlay, not `web/upstream`. Android-only Gradle tasks do not build the web UI. Without `android/keystore.properties` the local build uses your debug key; to install on a connected device:
 
-`GPL-2.0-only` is the conservative source declaration for this port, **not clearance for the combined APK**. See [LICENSE](LICENSE), [notices](NOTICE.md), [brand rules](docs/branding.md), [license evidence and source delivery](docs/licensing.md), and [F-Droid assessment and disabled recipe](docs/fdroid.md).
+```sh
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+For an unsigned verification build, run `scripts/build-from-source.sh -PunsignedRelease=true`. An unsigned APK must be signed to install.
+
+## Network and privacy
+
+Stremio handles sign-in and library sync. Its bundled core can send account-linked navigation, addon and playback events when signed in; notification and experiment events even as a guest; and qualifying seek reports in either mode. There is no telemetry switch. An addon receives the requests you make through it. Torrentio is optional; installing it contacts `torrentio.strem.fun`.
+
+The first torrent request starts peer networking. Participating peers, trackers and DHT nodes can see your IP address and the requested torrent. Pieces can be uploaded while the stream is in use and for about 15 seconds afterward. Use only sources you may access and share. See [network recipients, storage and permissions](docs/fdroid.md#network-behavior-at-the-audited-pin) and **Settings > Help > Privacy and network**.
+
+## English-only interface
+
+The interface and calendar use English. Preferred audio and subtitle languages are separate settings.
+
+## Third-party notices
+
+[NOTICE.md](NOTICE.md) identifies the bundled components and the tools and assets in this source tree. **Settings > Help > Open-source licenses** displays the notices in a local build.
+
+## Trademarks
+
+Stremio is a trademark of its owner. Stremapk uses original project artwork for its identity and names the Stremio service to explain compatibility, not to imply sponsorship. See [branding and attribution](docs/branding.md).

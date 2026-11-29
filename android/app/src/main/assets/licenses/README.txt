@@ -1,4 +1,4 @@
-Stremapk — third-party notices (owner-only development build)
+Stremapk — third-party notices
 
 GPL-2.0.txt: GNU GPL version 2 for the port source and upstream Web UI.
 Apache-2.0.txt: Apache License, Version 2.0 for Android libraries and other components.
