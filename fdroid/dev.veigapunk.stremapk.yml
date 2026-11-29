@@ -10,9 +10,9 @@ RepoType: git
 Repo: https://github.com/VeigaPunk/stremapk.git
 
 Builds:
-  - versionName: 0.2.1
+  - versionName: 0.3.0
     versionCode: 3
-    commit: v0.2.1
+    commit: v0.3.0
     subdir: android/app
     gradle:
       - yes
@@ -37,5 +37,5 @@ AntiFeatures:
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.2.1
+CurrentVersion: 0.3.0
 CurrentVersionCode: 3
