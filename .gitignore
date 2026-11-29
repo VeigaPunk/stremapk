@@ -1,0 +1,22 @@
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*.idsig
+
+# Web build inputs/outputs
+web/upstream/
+android/app/src/main/assets/web/
+node_modules/
+build/
+
+# Local scratch
+.tower/
+.DS_Store
+*.log
