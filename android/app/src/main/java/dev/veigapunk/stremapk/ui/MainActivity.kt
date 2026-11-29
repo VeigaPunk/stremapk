@@ -3,6 +3,7 @@ package dev.veigapunk.stremapk.ui
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -28,6 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
 import dev.veigapunk.stremapk.BuildConfig
 import dev.veigapunk.stremapk.bridge.NativeBridge
 import dev.veigapunk.stremapk.bridge.WebChannel
@@ -36,13 +38,17 @@ import dev.veigapunk.stremapk.server.StreamingServer
 import dev.veigapunk.stremapk.web.WebAssetPathHandler
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var container: FrameLayout
     private var webView: WebView? = null
     private var boot by mutableStateOf(BootState.Starting)
+    private var bootDetail by mutableStateOf<String?>(null)
     private var webLoaded = false
+    private var webViewAccepted = false
     private var pendingHash: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,7 +75,7 @@ class MainActivity : ComponentActivity() {
             ComposeView(this).apply {
                 setContent {
                     if (boot != BootState.Ready) {
-                        BootScreen(boot, onRetry = ::retryBoot, onContinue = ::loadWeb)
+                        BootScreen(boot, bootDetail, onRetry = ::retryBoot, onContinue = ::continueBoot)
                     }
                 }
             },
@@ -93,6 +99,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DeepLinks.toHash(intent.dataString)?.let(::navigateHash)
+    }
+
+    /**
+     * Configuration changes are handled in place (manifest) so the web app and its core
+     * survive; a new WebView picks the system font scale up only at creation, so apply it.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        webView?.settings?.textZoom = (newConfig.fontScale * 100).roundToInt()
     }
 
     override fun onDestroy() {
@@ -124,15 +139,36 @@ class MainActivity : ComponentActivity() {
             loadWeb()
             return
         }
+        val webViewVersion = WebViewCompat.getCurrentWebViewPackage(this)?.versionName
+        if (!webViewAccepted && !WebViewSupport.isSupported(webViewVersion)) {
+            bootDetail = webViewVersion
+            boot = BootState.WebViewOutdated
+            return
+        }
+        bootDetail = null
         boot = BootState.Starting
         lifecycleScope.launch {
-            if (ServerProbe.awaitSettings(SERVER_TIMEOUT_MS)) loadWeb() else boot = BootState.Failed
+            if (ServerProbe.awaitSettings(SERVER_TIMEOUT_MS)) {
+                loadWeb()
+            } else {
+                bootDetail = StreamingServer.failure
+                boot = BootState.Failed
+            }
         }
     }
 
     private fun retryBoot() {
         StreamingServer.start(applicationContext)
         startBoot()
+    }
+
+    private fun continueBoot() {
+        if (boot == BootState.WebViewOutdated) {
+            webViewAccepted = true
+            startBoot()
+        } else {
+            loadWeb()
+        }
     }
 
     private fun loadWeb() {
@@ -196,12 +232,20 @@ class MainActivity : ComponentActivity() {
         webView?.evaluateJavascript(script, null)
     }
 
+    /** Only web links and mail leave the app; `intent:`, `file:`, `content:` and app schemes are dropped. */
     private fun openExternal(uri: Uri) {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme !in EXTERNAL_SCHEMES || (scheme != "mailto" && uri.host.isNullOrEmpty())) {
+            Log.w(TAG, "Blocked external link with scheme $scheme")
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
         try {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "No activity for $uri")
+            Log.w(TAG, "No activity for a $scheme link")
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Cannot open a $scheme link", e)
         }
     }
 
@@ -212,12 +256,24 @@ class MainActivity : ComponentActivity() {
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest,
-        ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+        ): WebResourceResponse? {
+            val url = request.url
+            return assetLoader.shouldInterceptRequest(url) ?: if (url.host == ASSET_HOST) {
+                // appassets.androidplatform.net is a real public name; never let a miss reach the network.
+                WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            } else {
+                null
+            }
+        }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame) return false
             val url = request.url
             if (url.scheme == "https" && url.host == ASSET_HOST) return false
+            if (!request.isForMainFrame) {
+                // No upstream screen embeds frames; keep foreign documents (which would also
+                // see window.StremioNative) out of subframes.
+                return true
+            }
             val hash = DeepLinks.toHash(url.toString())
             if (hash != null) navigateHash(hash) else openExternal(url)
             return true
@@ -251,6 +307,7 @@ class MainActivity : ComponentActivity() {
         const val CONSOLE_TAG = "StremapkWeb"
         const val SERVER_TIMEOUT_MS = 10_000L
         val ASSET_HOST: String = Uri.parse(WebAssetPathHandler.ORIGIN).host!!
+        val EXTERNAL_SCHEMES = setOf("http", "https", "mailto")
 
         /**
          * Standard Chrome Mobile UA (no WebView `wv`/`Version/4.0` markers, always

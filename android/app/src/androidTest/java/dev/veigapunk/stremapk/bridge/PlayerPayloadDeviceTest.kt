@@ -1,0 +1,41 @@
+package dev.veigapunk.stremapk.bridge
+
+import junit.framework.TestCase
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** org.json is an Android framework class, so payload parsing is tested on the device. */
+class PlayerPayloadDeviceTest : TestCase() {
+    private fun payload(subtitles: Int = 1, trackers: Int = 1): JSONObject = JSONObject()
+        .put("url", "http://127.0.0.1:11470/${"ab".repeat(20)}/0?tr=udp%3A%2F%2Ft.example%3A1")
+        .put("title", "Sintel")
+        .put("startPositionMs", 12_000)
+        .put("isTorrent", true)
+        .put("fileIdx", 0)
+        .put("trackers", JSONArray((0 until trackers).map { "udp://t$it.example:1/announce" }))
+        .put("subtitles", JSONArray((0 until subtitles).map { JSONObject().put("url", "https://subs.example/$it.srt").put("lang", "eng") }))
+        .put("audioLanguage", "eng")
+
+    fun testNormalizedFormRoundTrips() {
+        val parsed = PlayerPayload.parse(payload().toString()).getOrThrow()
+        assertEquals(parsed, PlayerPayload.parse(parsed.toJson()).getOrThrow())
+        assertEquals(12_000L, parsed.startPositionMs)
+        assertEquals(0, parsed.fileIdx)
+    }
+
+    fun testListsAreCappedSoTheIntentStaysSmall() {
+        val parsed = PlayerPayload.parse(payload(subtitles = 5_000, trackers = 500).toString()).getOrThrow()
+        assertEquals(PlayerPayload.MAX_SUBTITLES, parsed.subtitles.size)
+        assertEquals(PlayerPayload.MAX_TRACKERS, parsed.trackers.size)
+        assertTrue(parsed.toJson().length < 64 * 1024)
+    }
+
+    fun testOversizedOrHostileInputIsRejected() {
+        val huge = payload().put("title", "x".repeat(PlayerPayload.MAX_JSON_CHARS)).toString()
+        assertEquals("Play payload is too large", PlayerPayload.parse(huge).exceptionOrNull()?.message)
+        assertTrue(PlayerPayload.parse(payload().put("url", "file:///sdcard/x.mkv").toString()).isFailure)
+        assertTrue(PlayerPayload.parse(payload().put("url", "javascript:alert(1)").toString()).isFailure)
+        assertNull(PlayerPayload.parse(payload().put("poster", "content://x/y").toString()).getOrThrow().poster)
+        assertEquals("Untitled", PlayerPayload.parse(payload().put("title", "t".repeat(10_000)).toString()).getOrThrow().title)
+    }
+}

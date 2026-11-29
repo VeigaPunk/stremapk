@@ -19,6 +19,9 @@ object ServerProbe {
 
     suspend fun awaitSettings(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        // An HTTP answer alone could come from another app squatting on the port;
+        // first require that this process bound it.
+        if (!StreamingServer.awaitReady(timeoutMs)) return@withContext false
         var ok = settingsOk()
         while (!ok && SystemClock.elapsedRealtime() < deadline) {
             delay(POLL_MS)

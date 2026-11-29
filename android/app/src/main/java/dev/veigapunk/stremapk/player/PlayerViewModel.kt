@@ -20,9 +20,11 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -35,6 +37,7 @@ import dev.veigapunk.stremapk.BuildConfig
 import dev.veigapunk.stremapk.bridge.PlayerPayload
 import dev.veigapunk.stremapk.bridge.SubtitleSource
 import dev.veigapunk.stremapk.bridge.WebChannel
+import dev.veigapunk.stremapk.server.StreamingServer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -159,6 +162,7 @@ class PlayerViewModel(
                     reportTime()
                     WebChannel.ended()
                 }
+                else -> Unit
             }
         }
 
@@ -489,7 +493,7 @@ class PlayerViewModel(
         return PlaybackError(message = message, code = error.errorCodeName)
     }
 
-    private fun dataSourceFactory(url: String): DefaultDataSource.Factory {
+    private fun dataSourceFactory(url: String): DataSource.Factory {
         val host = Uri.parse(url).host.orEmpty()
         val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
         val http = DefaultHttpDataSource.Factory()
@@ -498,7 +502,12 @@ class PlayerViewModel(
             // Loopback torrents can spend ~55s on metadata + first piece before headers.
             .setConnectTimeoutMs(if (loopback) 15_000 else 30_000)
             .setReadTimeoutMs(if (loopback) 90_000 else 30_000)
-        return DefaultDataSource.Factory(getApplication(), http)
+        // The torrent server answers only its own player; the key is added per request so
+        // subtitles and other hosts never receive it.
+        return ResolvingDataSource.Factory(DefaultDataSource.Factory(getApplication(), http)) { spec ->
+            val headers = StreamingServer.requestHeadersFor(spec.uri.toString())
+            if (headers.isEmpty()) spec else spec.withAdditionalHeaders(headers)
+        }
     }
 
     /**

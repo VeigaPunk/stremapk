@@ -18,6 +18,8 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
     override fun handle(path: String): WebResourceResponse? {
         val clean = path.trimStart('/')
         if (clean.isEmpty()) return index()
+        // The path arrives percent-decoded; AssetManager must only ever see a plain relative name.
+        if (!isSafeAssetPath(clean)) return notFound()
         // License texts live outside the web build, in `assets/licenses/`.
         val asset = if (clean.startsWith(LICENSES_PREFIX)) clean else "web/$clean"
         return runCatching {
@@ -35,14 +37,14 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
     }
 
     /** SPA entry; falls back to the bundled placeholder until the web build is packaged. */
-    private fun index(): WebResourceResponse? = runCatching {
+    private fun index(): WebResourceResponse = runCatching {
         val stream = if (hasBundle(context)) {
             context.assets.open(INDEX)
         } else {
             context.assets.open(PLACEHOLDER)
         }
         WebResourceResponse("text/html", "utf-8", 200, "OK", corsHeaders(), stream)
-    }.getOrNull()
+    }.getOrElse { notFound() }
 
     private fun notFound(): WebResourceResponse =
         WebResourceResponse(
@@ -86,6 +88,10 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
         private const val INDEX = "web/index.html"
         private const val PLACEHOLDER = "placeholder.html"
         private const val LICENSES_PREFIX = "licenses/"
+
+        /** No empty, `.` or `..` segment and no backslash, so a request cannot leave its asset root. */
+        fun isSafeAssetPath(path: String): Boolean =
+            !path.contains('\\') && !path.contains('\u0000') && path.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
         @Volatile
         private var bundled: Boolean? = null
