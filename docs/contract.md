@@ -54,7 +54,9 @@ interface StremioNative {
   "infoHash": "…",
   "fileIdx": 0,
   "trackers": ["udp://…"],
-  "subtitles": [{"url": "https://…", "lang": "eng", "label": "English", "mimeType": "application/x-subrip"}]
+  "subtitles": [{"url": "https://…", "lang": "eng", "label": "English", "mimeType": "application/x-subrip"}],
+  "audioLanguage": "eng",
+  "subtitlesLanguage": "eng"
 }
 ```
 

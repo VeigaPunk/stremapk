@@ -51,6 +51,8 @@
     --horizontal-nav-bar-size: 4.25rem;
     --vertical-nav-bar-size: 5rem;
     --color-placeholder-background: rgba(231, 239, 249, 0.04);
+    // Raised surfaces on pure black: one step up plus a hairline, never a tint.
+    --elevated-background-color: #0B0D11;
 }
 
 html {
@@ -129,6 +131,40 @@ html {
     opacity: 0.7 !important;
     outline-color: var(--hairline-color) !important;
 });
+
+// Details floating toolbar (library / watched): upstream paints the pill with
+// the secondary background, which is black-on-black here.
+.module(toolbar, {
+    .module(group, {
+        background-color: var(--elevated-background-color) !important;
+        border: @hairline;
+    });
+});
+
+// Addon cards: the fallback puzzle glyph should recede, not shout, and a long
+// manifest description should not turn one card into a full screen of text
+// (the full text is one tap away in the addon details).
+.module(addon-container, {
+    .module(logo-container, {
+        .module(icon, {
+            opacity: 0.3;
+        });
+    });
+
+    .module(description-container, {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 4;
+        overflow: hidden;
+    });
+});
+
+@media only screen and (max-width: @minimum) {
+    // Let the last addon card scroll clear of the floating "Add addon" button.
+    .module(addons-list-container, {
+        padding-bottom: 5.5rem !important;
+    });
+}
 
 ::placeholder {
     color: rgba(231, 239, 249, 0.5);

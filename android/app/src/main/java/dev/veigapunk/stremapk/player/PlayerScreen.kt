@@ -83,6 +83,12 @@ private const val CONTROLS_TIMEOUT_MS = 3_500L
 private const val POSITION_POLL_MS = 250L
 private const val NOTICE_MS = 3_000L
 
+private const val SEEK_STEP_MS = 10_000L
+private const val SEEK_HINT_MS = 600L
+
+/** [id] makes two equal hints distinct so each double tap restarts the fade timer. */
+private data class SeekHint(val forward: Boolean, val id: Int)
+
 @Composable
 fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
     val ui = vm.ui
@@ -90,6 +96,7 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
     var tracksOpen by rememberSaveable { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
+    var seekHint by remember { mutableStateOf<SeekHint?>(null) }
 
     LaunchedEffect(controlsVisible, ui.playWhenReady, ui.buffering, ui.ended, tracksOpen, scrubbing, interaction) {
         if (controlsVisible && ui.playWhenReady && !ui.buffering && !ui.ended && !tracksOpen && !scrubbing) {
@@ -104,15 +111,53 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
             vm.clearNotice()
         }
     }
+    LaunchedEffect(seekHint) {
+        if (seekHint != null) {
+            delay(SEEK_HINT_MS)
+            seekHint = null
+        }
+    }
     BackHandler(enabled = tracksOpen) { tracksOpen = false }
 
     Box(Modifier.fillMaxSize().background(Stremapk.Black)) {
         VideoSurface(vm, liftSubtitles = controlsVisible && ui.error == null)
+        // Single tap toggles the controls; double tap seeks on the outer thirds
+        // and toggles playback in the middle.
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { controlsVisible = !controlsVisible } },
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { offset ->
+                            val third = size.width / 3f
+                            when {
+                                offset.x < third -> {
+                                    vm.seekBy(-SEEK_STEP_MS)
+                                    seekHint = SeekHint(forward = false, id = (seekHint?.id ?: 0) + 1)
+                                }
+                                offset.x > 2 * third -> {
+                                    vm.seekBy(SEEK_STEP_MS)
+                                    seekHint = SeekHint(forward = true, id = (seekHint?.id ?: 0) + 1)
+                                }
+                                else -> vm.togglePlay()
+                            }
+                        },
+                        onTap = { controlsVisible = !controlsVisible },
+                    )
+                },
         )
+        seekHint?.let { hint ->
+            Text(
+                text = if (hint.forward) "+10s" else "\u221210s",
+                style = Stremapk.Caps,
+                color = Stremapk.ColdWhite,
+                modifier = Modifier
+                    .align(if (hint.forward) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 64.dp)
+                    .background(Stremapk.Black.copy(alpha = 0.6f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
         if (ui.buffering && ui.error == null) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center).size(44.dp),

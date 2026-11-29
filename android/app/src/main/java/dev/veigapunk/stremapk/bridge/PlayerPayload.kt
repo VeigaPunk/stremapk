@@ -29,6 +29,9 @@ data class PlayerPayload(
     val fileIdx: Int?,
     val trackers: List<String>,
     val subtitles: List<SubtitleSource>,
+    /** Preferred track languages from the Stremio profile (ISO 639-2, e.g. `eng`); null = no preference. */
+    val audioLanguage: String? = null,
+    val subtitlesLanguage: String? = null,
 ) {
     companion object {
         /** Parses and validates a payload; failures carry a user-readable message. */
@@ -52,6 +55,8 @@ data class PlayerPayload(
                 fileIdx = if (obj.isNull("fileIdx")) null else obj.optInt("fileIdx"),
                 trackers = obj.optJSONArray("trackers").strings(),
                 subtitles = obj.optJSONArray("subtitles").subtitleSources(),
+                audioLanguage = obj.text("audioLanguage"),
+                subtitlesLanguage = obj.text("subtitlesLanguage"),
             )
         }
 

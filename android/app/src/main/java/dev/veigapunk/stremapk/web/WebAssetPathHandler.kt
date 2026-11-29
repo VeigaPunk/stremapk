@@ -18,14 +18,16 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
     override fun handle(path: String): WebResourceResponse? {
         val clean = path.trimStart('/')
         if (clean.isEmpty()) return index()
+        // License texts live outside the web build, in `assets/licenses/`.
+        val asset = if (clean.startsWith(LICENSES_PREFIX)) clean else "web/$clean"
         return runCatching {
             WebResourceResponse(
                 mimeOf(clean),
-                null,
+                if (clean.endsWith(".txt")) "utf-8" else null,
                 200,
                 "OK",
                 corsHeaders(),
-                context.assets.open("web/$clean"),
+                context.assets.open(asset),
             )
         }.getOrElse {
             if (!clean.substringAfterLast('/').contains('.')) index() else notFound()
@@ -83,6 +85,7 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
         const val ORIGIN = "https://appassets.androidplatform.net"
         private const val INDEX = "web/index.html"
         private const val PLACEHOLDER = "placeholder.html"
+        private const val LICENSES_PREFIX = "licenses/"
 
         @Volatile
         private var bundled: Boolean? = null

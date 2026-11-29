@@ -24,6 +24,40 @@ const translations = Object.fromEntries(Object.entries(stremioTranslations()).ma
     translation: value
 }]));
 
+// Stremapk is an unofficial client installed on a device. Stremio's slogan and
+// first-person product strings are not ours to present, and "this browser"
+// wording is wrong inside an app. References to the Stremio account service
+// (terms, privacy, marketing consent) are left untouched.
+const APP_NAME = 'Stremapk';
+const SELF_IDENTITY_KEYS = [
+    'ABOUT_STREMIO',
+    'RESTART_REQUIRED_MESSAGE',
+    'UPDATER_TITLE',
+    'UPGRADE',
+    'MANUAL_UPDATE_TITLE',
+    'MANUAL_UPDATE_LINE1',
+    'STORAGE_FULL_TEXT',
+    'EXTERNAL_OPENING_YOUTUBE',
+    'EXTERNAL_OPENING_APP',
+];
+Object.values(translations).forEach(({ translation }) => {
+    SELF_IDENTITY_KEYS.forEach((key) => {
+        if (typeof translation[key] === 'string') {
+            translation[key] = translation[key].replace(/Stremio/g, APP_NAME);
+        }
+    });
+    translation.WEBSITE_SLOGAN_NEW_NEW = 'Unofficial client for Stremio';
+    Object.keys(translation).forEach((key) => {
+        const deviceKey = key.endsWith('_THIS_BROWSER') ?
+            key.replace(/_THIS_BROWSER$/, '_THIS_DEVICE')
+            :
+            key.endsWith('_IN_BROWSER') ? key.replace(/_IN_BROWSER$/, '_ON_DEVICE') : null;
+        if (deviceKey !== null && typeof translation[deviceKey] === 'string') {
+            translation[key] = translation[deviceKey];
+        }
+    });
+});
+
 i18n
     .use(initReactI18next)
     .init({

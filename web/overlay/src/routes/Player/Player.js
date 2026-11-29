@@ -79,7 +79,7 @@ const pad = (value) => String(value).padStart(2, '0');
 
 // Returns { payload } for the native player, { externalUrl } for streams it
 // cannot play, or null when the stream has nothing playable.
-const buildLaunch = (player) => {
+const buildLaunch = (player, settings) => {
     const stream = player.stream?.type === 'Ready' ? player.stream.content : player.selected.stream;
     const selected = player.selected.stream;
     const meta = player.metaItem?.type === 'Ready' ? player.metaItem.content : null;
@@ -130,6 +130,8 @@ const buildLaunch = (player) => {
             trackers,
             behaviorHints: stream.behaviorHints ?? selected.behaviorHints ?? null,
             subtitles: subtitleTracks([player.subtitles ?? [], stream.subtitles ?? selected.subtitles ?? []]),
+            audioLanguage: settings?.audioLanguage ?? null,
+            subtitlesLanguage: settings?.subtitlesLanguage ?? null,
         }
     };
 };
@@ -152,6 +154,8 @@ const Player = () => {
     const navigate = useNavigate();
     const goBack = useGoBack();
     const profile = useProfile();
+    const settingsRef = React.useRef(profile.settings);
+    settingsRef.current = profile.settings;
     const [player, , , , , , , nextVideo] = usePlayer(urlParams);
     const [error, setError] = React.useState(null);
     const [attempt, setAttempt] = React.useState(0);
@@ -170,7 +174,7 @@ const Player = () => {
             return;
         }
         launchedRef.current = launchKey;
-        const launchTarget = buildLaunch(current);
+        const launchTarget = buildLaunch(current, settingsRef.current);
         const bridge = native();
         if (launchTarget === null) {
             setError('This stream has no playable URL.');

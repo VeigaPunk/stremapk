@@ -234,6 +234,8 @@ class PlayerViewModel(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setPreferredAudioLanguage(parsed.audioLanguage?.let(Util::normalizeLanguageCode))
+            .setPreferredTextLanguage(parsed.subtitlesLanguage?.let(Util::normalizeLanguageCode))
             .build()
         selectExternalPending = attachedExternal != null
         prepareSource(start)
@@ -258,6 +260,8 @@ class PlayerViewModel(
         player.seekTo(target.coerceAtLeast(0L))
         savePosition()
     }
+
+    fun seekBy(deltaMs: Long) = seekTo(player.currentPosition + deltaMs)
 
     fun retry() {
         if (payload == null) return
