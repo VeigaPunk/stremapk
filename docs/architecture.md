@@ -19,9 +19,9 @@ PlayerActivity (native, launched from the web player route)
   └── ExoPlayer -> selected stream; adds X-Stremapk-Key on this server's URLs
 ```
 
-The HTTP listener binds only to `127.0.0.1:11470`, **not** to a private app-only namespace. The core can read/write settings without the player key. `/network-info` returns `{"availableInterfaces":[]}`: no remote HTTPS endpoint is advertised. Before dispatch, [`checkCaller`](../android/app/src/main/java/dev/veigapunk/stremapk/server/StreamProtocol.kt#L47-L84) rejects a non-loopback `Host` or foreign `Origin` with 403 (missing `Host`: 400). The exact appassets origin is accepted even when the browser marks the request cross-site: the app and loopback are different origins. Without `Origin`, a present `Sec-Fetch-Site` other than `same-origin` or `none` gets 403. These browser checks are not authentication for other local apps. Torrent byte routes additionally require a random per-process key, not given to JavaScript. The boot probe waits for this process's bound listener before checking `/settings`; the native player attaches the key only while that listener is ready and only to `http://127.0.0.1:11470` (not `localhost` or IPv6).
+The HTTP listener binds only to `127.0.0.1:11470`. It refuses a foreign `Origin` or a non-loopback `Host`, and torrent byte routes also need a per-launch key that only the native player sends, never JavaScript. Other apps on the device can still reach the settings endpoints. `/network-info` lists no interfaces, so no remote HTTPS endpoint is offered. The app waits for its own listener before loading the web bundle. Details: [contract](contract.md).
 
-The **peer** listener is separate. Opening the app starts the loopback HTTP server, not a BitTorrent session. The first authorized torrent request starts the peer session with DHT and OS-assigned ports on all interfaces. About 15 seconds after its last request, a torrent is paused. With no active or warm torrents, DHT is disabled; it resumes on the next torrent request. After first use the session and peer listeners remain until the server/process shuts down.
+The **peer** side is separate: libtorrent opens its own TCP/uTP and DHT sockets on OS-assigned ports on all interfaces. Torrent networking runs while a torrent stream is in use, and may start when the app opens. About 15 seconds after its last request a torrent is paused; with no active torrent the DHT stops.
 
 ## Why a native player
 
@@ -38,8 +38,8 @@ so the web `/player` route is replaced by a bridge that launches
 - Catalog/meta/stream transport: addons, over HTTPS from the WebView.
 - Torrent transport and file serving: `server/` only.
 - Playback UI/decode: `player/` only.
-- Theme and player-route bridge: `web/overlay/` only.
+- Theme, player-route bridge and the automatic Torrentio install: `web/overlay/` only.
 
 ## Licensing
 
-The UI, bridge and native player/server ship in one APK. Its matching source includes more than the Web UI pin. See the [license and source-delivery record](licensing.md) for the component grants, known compatibility issue and release source archive.
+The UI, bridge and native player/server ship in one APK. See [licensing](licensing.md) for the component licenses and the open GPL-2.0/Apache-2.0 question.
