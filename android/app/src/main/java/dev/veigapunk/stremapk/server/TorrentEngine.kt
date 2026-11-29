@@ -6,6 +6,7 @@ import org.libtorrent4j.swig.settings_pack
 import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.FileVisitResult
@@ -15,7 +16,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.TimeUnit
 
 /** A single session, with leases so that overlapping range requests cannot evict each other. */
-internal class TorrentEngine(private val root: File) : Closeable {
+internal class TorrentEngine(private val root: File, settings: ServerSettings) : Closeable {
     private val session = SessionManager()
     private class Entry(val handle: TorrentHandle, val dir: File, val trackers: MutableSet<String>) {
         var users = 0
@@ -23,29 +24,45 @@ internal class TorrentEngine(private val root: File) : Closeable {
         var selectedFiles = false
     }
     private val entries = LinkedHashMap<String, Entry>(4, 0.75f, true)
+    @Volatile private var cacheBudget: Long? = settings.cacheSize
 
     init {
         // This directory belongs exclusively to this server. Reclaim abandoned sessions after process death.
         clearCache(root.toPath())
         Files.createDirectories(root.toPath())
-        val settings = SettingsPack().connectionsLimit(MAX_CONNECTIONS).listenInterfaces("0.0.0.0:0,[::]:0")
+        val pack = SettingsPack().connectionsLimit(settings.btMaxConnections).listenInterfaces("0.0.0.0:0,[::]:0")
             .setBoolean(settings_pack.bool_types.enable_dht.swigValue(), true)
+            // A phone on someone else's network must not open router port mappings, and
+            // must not multicast the info-hashes it streams to everyone on the LAN.
+            .setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
+            .setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
+            .setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), false)
             .setBoolean(settings_pack.bool_types.close_redundant_connections.swigValue(), false)
             .setInteger(settings_pack.int_types.handshake_timeout.swigValue(), HANDSHAKE_SECONDS)
             .setInteger(settings_pack.int_types.request_timeout.swigValue(), REQUEST_SECONDS)
             .stopTrackerTimeout(1)
         // Avoid process-wide mmap fault handlers in the VM hosting both WebView and the player.
-        session.start(SessionParams(settings).apply { setPosixDiskIO() })
+        session.start(SessionParams(pack).apply { setPosixDiskIO() })
+    }
+
+    /** Settings > Streaming changed the profile or cache size (POST /settings). */
+    fun apply(settings: ServerSettings) {
+        cacheBudget = settings.cacheSize
+        session.applySettings(SettingsPack().connectionsLimit(settings.btMaxConnections))
+        synchronized(this) { evictOverBudget() }
     }
 
     @Synchronized
     private fun acquire(path: TorrentPath): Entry {
+        entries[path.hash]?.let { stale ->
+            // A torrent that hit a storage or transport error stays broken; start it afresh.
+            if (stale.users == 0 && (!stale.handle.isValid || statusOf(stale.handle).errorCode().isError)) remove(path.hash, stale)
+        }
         val entry = entries[path.hash] ?: run {
-            if (entries.size >= 4) {
+            if (entries.size >= MAX_TORRENTS) {
                 val idle = entries.entries.firstOrNull { it.value.users == 0 }
                     ?: throw HttpFailure(503, "Too many active torrents")
-                session.remove(idle.value.handle, SessionHandle.DELETE_FILES)
-                entries.remove(idle.key)
+                remove(idle.key, idle.value)
             }
             val params = AddTorrentParams.parseMagnetUri("magnet:?xt=urn:btih:${path.hash}")
             val dir = Files.createTempDirectory(root.toPath(), path.hash).toFile()
@@ -78,14 +95,32 @@ internal class TorrentEngine(private val root: File) : Closeable {
         }
     }
 
+    /** Called from the accept loop: stop idle swarms (no seeding in the background) and trim the cache. */
     @Synchronized
     fun pauseIdle(now: Long) {
+        var paused = false
         for (entry in entries.values) {
-            if (entry.idleSince != 0L && now - entry.idleSince >= TimeUnit.SECONDS.toNanos(15)) {
+            if (entry.idleSince != 0L && now - entry.idleSince >= TimeUnit.SECONDS.toNanos(IDLE_SECONDS)) {
                 entry.handle.pause()
                 entry.idleSince = 0L
+                paused = true
             }
         }
+        if (paused) evictOverBudget()
+    }
+
+    private fun evictOverBudget() {
+        val budget = cacheBudget ?: return
+        // Paused-but-kept entries have idleSince == 0 and users == 0; warm ones are not evicted yet.
+        val plan = entries.map { (hash, entry) ->
+            Triple(hash, entry.users == 0 && entry.idleSince == 0L, if (entry.handle.isValid) statusOf(entry.handle).totalDone() else 0L)
+        }
+        for (hash in evictionOrder(plan, budget)) entries[hash]?.let { remove(hash, it) }
+    }
+
+    private fun remove(hash: String, entry: Entry) {
+        entries.remove(hash)
+        if (entry.handle.isValid) session.remove(entry.handle, SessionHandle.DELETE_FILES)
     }
 
     @Synchronized
@@ -102,14 +137,15 @@ internal class TorrentEngine(private val root: File) : Closeable {
         }
     }
 
-    fun serve(path: TorrentPath, rangeHeader: String?, reply: HttpReply) {
+    /** Streams the requested range; with [headOnly] answers once the size is known, without data. */
+    fun serve(path: TorrentPath, rangeHeader: String?, reply: HttpReply, headOnly: Boolean = false) {
         val entry = acquire(path)
         try {
             val handle = entry.handle
             val metadataDeadline = timeout(METADATA_SECONDS)
             var info = handle.torrentFile()
             while (info == null || !info.isValid) {
-                waitForData(metadataDeadline, "Metadata unavailable", handle)
+                waitForData(metadataDeadline, "Metadata unavailable", handle, reply)
                 info = handle.torrentFile()
             }
             val files = info.files()
@@ -124,12 +160,13 @@ internal class TorrentEngine(private val root: File) : Closeable {
             val file = File(saveDir, files.filePath(index)).canonicalFile
             if (!file.toPath().startsWith(saveDir.toPath()) || file == saveDir) throw HttpFailure(404, "Unsafe file path")
             val size = files.fileSize(index)
-            val bytes = byteRange(rangeHeader, size)
+            val range = byteRange(rangeHeader, size)
+            val bytes = range ?: (0L until size)
             val mime = mediaType(file.name)
-            val contentRange = if (rangeHeader == null) null else "bytes ${bytes.first}-${bytes.last}/$size"
+            val contentRange = if (range == null) null else "bytes ${bytes.first}-${bytes.last}/$size"
             val length = bytes.last - bytes.first + 1
-            fun headers() = reply.headers(if (rangeHeader == null) 200 else 206, mime, length, contentRange)
-            if (length == 0L) { headers(); return }
+            fun headers() = reply.headers(if (range == null) 200 else 206, mime, length, contentRange)
+            if (length == 0L || headOnly) { headers(); return }
 
             val offset = files.fileOffset(index)
             val pieceSize = info.pieceLength()
@@ -153,7 +190,7 @@ internal class TorrentEngine(private val root: File) : Closeable {
                     // The POSIX backend writes synchronously and hashes by rereading storage.
                     // File length alone is never evidence that a sparse piece is readable.
                     while (handle.filePriority(index) == Priority.IGNORE || !handle.havePiece(current)) {
-                        waitForData(deadline, "Timed out waiting for torrent data", handle)
+                        waitForData(deadline, "Timed out waiting for torrent data", handle, reply)
                     }
                     var diskReadyThrough = current
                     while (diskReadyThrough < through && handle.havePiece(diskReadyThrough + 1)) ++diskReadyThrough
@@ -163,11 +200,11 @@ internal class TorrentEngine(private val root: File) : Closeable {
                             input = RandomAccessFile(file, "r")
                             input.seek(position)
                         } catch (_: FileNotFoundException) {
-                            waitForData(deadline, "File is not readable", handle)
+                            waitForData(deadline, "File is not readable", handle, reply)
                         }
                     }
                     val disk = input
-                    while (disk.length() < endExclusive) waitForData(deadline, "File is not readable", handle)
+                    while (disk.length() < endExclusive) waitForData(deadline, "File is not readable", handle, reply)
                     while (position < endExclusive) {
                         val count = minOf(endExclusive - position, buffer.size.toLong()).toInt()
                         disk.readFully(buffer, 0, count)
@@ -190,19 +227,26 @@ internal class TorrentEngine(private val root: File) : Closeable {
     }
 
     companion object {
-        const val MAX_CONNECTIONS = 80
         const val HANDSHAKE_SECONDS = 10
         const val REQUEST_SECONDS = 10
         const val METADATA_SECONDS = 35
         const val READ_SECONDS = 20
+        const val IDLE_SECONDS = 15L
+        const val MAX_TORRENTS = 4
 
+        /** Announced to only when a stream carries no trackers of its own (see docs/fdroid.md). */
         private val DEFAULT_TRACKERS = listOf("udp://tracker.opentrackr.org:1337/announce", "udp://open.demonii.com:1337/announce")
 
         private fun timeout(seconds: Int) = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds.toLong())
-        private fun waitForData(deadline: Long, reason: String, handle: TorrentHandle) {
+
+        // The Java wrapper caches and mutates its last status; concurrent range probes share this handle.
+        private fun statusOf(handle: TorrentHandle): TorrentStatus = synchronized(handle) { handle.status() }
+
+        private fun waitForData(deadline: Long, reason: String, handle: TorrentHandle, reply: HttpReply) {
+            // A player that seeks closes its connection; stop holding the lease and a worker for it.
+            if (reply.clientClosed()) throw IOException("Client closed the connection")
             if (!handle.isValid) throw HttpFailure(503, "Torrent no longer available")
-            // The Java wrapper caches and mutates its last status; concurrent range probes share this handle.
-            val status = synchronized(handle) { handle.status() }
+            val status = statusOf(handle)
             if (status.errorCode().isError) throw HttpFailure(503, "Torrent storage or transport error")
             if (System.nanoTime() - deadline >= 0) {
                 throw HttpFailure(503, if (status.numPeers() == 0) "$reason (no connected peers)" else reason)
@@ -210,17 +254,18 @@ internal class TorrentEngine(private val root: File) : Closeable {
             Thread.sleep(100)
         }
 
+        /** Best effort: one undeletable file must not keep the server from starting. */
         private fun clearCache(dir: Path) {
             if (!Files.exists(dir)) return
             // walkFileTree does not follow symlinks (torrent metadata is untrusted).
             Files.walkFileTree(dir, object : SimpleFileVisitor<Path>() {
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                    Files.delete(file)
+                    try { Files.delete(file) } catch (_: IOException) { }
                     return FileVisitResult.CONTINUE
                 }
-                override fun postVisitDirectory(path: Path, exc: java.io.IOException?): FileVisitResult {
-                    if (exc != null) throw exc
-                    Files.delete(path)
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                override fun postVisitDirectory(path: Path, exc: IOException?): FileVisitResult {
+                    try { Files.delete(path) } catch (_: IOException) { }
                     return FileVisitResult.CONTINUE
                 }
             })

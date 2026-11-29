@@ -33,28 +33,63 @@ data class PlayerPayload(
     val audioLanguage: String? = null,
     val subtitlesLanguage: String? = null,
 ) {
+    /** Compact form for the Activity Intent and saved state; lists are already capped by [parse]. */
+    fun toJson(): String = JSONObject()
+        .put("url", url)
+        .put("title", title)
+        .putOpt("subtitle", subtitle)
+        .putOpt("poster", poster)
+        .put("startPositionMs", startPositionMs)
+        .put("isTorrent", isTorrent)
+        .putOpt("infoHash", infoHash)
+        .putOpt("fileIdx", fileIdx)
+        .put("trackers", JSONArray(trackers))
+        .put(
+            "subtitles",
+            JSONArray(
+                subtitles.map { sub ->
+                    JSONObject().put("url", sub.url).putOpt("lang", sub.lang).putOpt("label", sub.label).putOpt("mimeType", sub.mimeType)
+                },
+            ),
+        )
+        .putOpt("audioLanguage", audioLanguage)
+        .putOpt("subtitlesLanguage", subtitlesLanguage)
+        .toString()
+
     companion object {
+        /**
+         * The JSON travels through the JavaBridge thread, an Intent extra and the saved
+         * instance state; Binder transactions fail around 1 MB (TransactionTooLargeException
+         * at onStop would crash the app), so bound both the input and what is kept.
+         */
+        const val MAX_JSON_CHARS = 512 * 1024
+        const val MAX_SUBTITLES = 200
+        const val MAX_TRACKERS = 64
+        const val MAX_TEXT_CHARS = 512
+        const val MAX_URL_CHARS = 8 * 1024
+
         /** Parses and validates a payload; failures carry a user-readable message. */
         fun parse(json: String?): Result<PlayerPayload> = runCatching {
             require(!json.isNullOrBlank()) { "Empty play payload" }
+            require(json.length <= MAX_JSON_CHARS) { "Play payload is too large" }
             val obj = try {
                 JSONObject(json)
             } catch (e: Exception) {
                 throw IllegalArgumentException("Play payload is not a JSON object")
             }
-            val url = obj.text("url") ?: throw IllegalArgumentException("Play payload has no url")
-            require(isHttpUrl(url)) { "Unsupported stream url: $url" }
+            val url = obj.text("url", MAX_URL_CHARS) ?: throw IllegalArgumentException("Play payload has no url")
+            require(isHttpUrl(url)) { "Unsupported stream url" }
             PlayerPayload(
                 url = url,
                 title = obj.text("title") ?: "Untitled",
                 subtitle = obj.text("subtitle"),
-                poster = obj.text("poster"),
+                poster = obj.text("poster", MAX_URL_CHARS)?.takeIf(::isHttpUrl),
                 startPositionMs = obj.optLong("startPositionMs", 0L).coerceAtLeast(0L),
                 isTorrent = obj.optBoolean("isTorrent", false),
                 infoHash = obj.text("infoHash"),
                 fileIdx = if (obj.isNull("fileIdx")) null else obj.optInt("fileIdx"),
-                trackers = obj.optJSONArray("trackers").strings(),
-                subtitles = obj.optJSONArray("subtitles").subtitleSources(),
+                trackers = obj.optJSONArray("trackers").strings().take(MAX_TRACKERS),
+                subtitles = obj.optJSONArray("subtitles").subtitleSources().take(MAX_SUBTITLES),
                 audioLanguage = obj.text("audioLanguage"),
                 subtitlesLanguage = obj.text("subtitlesLanguage"),
             )
@@ -65,13 +100,14 @@ data class PlayerPayload(
 
         private val HTTP_URL = Regex("^https?://[^/?#\\s]+", RegexOption.IGNORE_CASE)
 
-        private fun JSONObject.text(key: String): String? =
-            if (isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() }
+        /** Trimmed, non-empty and at most [limit] characters (longer values are dropped, not cut). */
+        private fun JSONObject.text(key: String, limit: Int = MAX_TEXT_CHARS): String? =
+            if (isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit }
 
         private fun JSONArray?.strings(): List<String> {
             if (this == null) return emptyList()
             return (0 until length()).mapNotNull { i ->
-                if (isNull(i)) null else optString(i).trim().takeIf { it.isNotEmpty() }
+                if (isNull(i)) null else optString(i).trim().takeIf { it.isNotEmpty() && it.length <= MAX_URL_CHARS }
             }
         }
 
@@ -79,7 +115,7 @@ data class PlayerPayload(
             if (this == null) return emptyList()
             return (0 until length()).mapNotNull { i ->
                 val item = optJSONObject(i) ?: return@mapNotNull null
-                val url = item.text("url")?.takeIf(::isHttpUrl) ?: return@mapNotNull null
+                val url = item.text("url", MAX_URL_CHARS)?.takeIf(::isHttpUrl) ?: return@mapNotNull null
                 SubtitleSource(
                     url = url,
                     lang = item.text("lang"),

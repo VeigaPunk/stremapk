@@ -29,18 +29,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-enum class BootState { Starting, Failed, Ready }
+enum class BootState { Starting, Failed, WebViewOutdated, Ready }
 
-/** Shown over the WebView until the local streaming server answers `/settings`. */
+/**
+ * Shown over the WebView until the local streaming server answers `/settings`.
+ * [detail] is the failure reason or, for [BootState.WebViewOutdated], the installed version.
+ */
 @Composable
-fun BootScreen(state: BootState, onRetry: () -> Unit, onContinue: () -> Unit) = StremapkTheme {
+fun BootScreen(state: BootState, detail: String?, onRetry: () -> Unit, onContinue: () -> Unit) = StremapkTheme {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxSize().background(Stremapk.Black),
     ) {
         when (state) {
             BootState.Starting -> Starting()
-            BootState.Failed -> Failed(onRetry, onContinue)
+            BootState.Failed -> Failed(detail, onRetry, onContinue)
+            BootState.WebViewOutdated -> Outdated(detail, onContinue)
             BootState.Ready -> Unit
         }
     }
@@ -69,7 +73,7 @@ private fun Starting() {
 }
 
 @Composable
-private fun Failed(onRetry: () -> Unit, onContinue: () -> Unit) {
+private fun Failed(detail: String?, onRetry: () -> Unit, onContinue: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(max = 420.dp).padding(24.dp),
@@ -78,6 +82,7 @@ private fun Failed(onRetry: () -> Unit, onContinue: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(
             text = "The local torrent server did not answer on 127.0.0.1:11470. " +
+                (detail?.let { "$it " } ?: "") +
                 "Torrent streams need it; direct streams still work if you continue.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -87,5 +92,25 @@ private fun Failed(onRetry: () -> Unit, onContinue: () -> Unit) {
             PillButton("RETRY", primary = true, onClick = onRetry)
             PillButton("CONTINUE", primary = false, onClick = onContinue)
         }
+    }
+}
+
+@Composable
+private fun Outdated(version: String?, onContinue: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.widthIn(max = 420.dp).padding(24.dp),
+    ) {
+        Text("ANDROID SYSTEM WEBVIEW TOO OLD", style = Stremapk.Caps, color = Stremapk.Accent)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "This app needs Android System WebView ${WebViewSupport.MIN_MAJOR} or newer" +
+                (version?.let { "; version $it is installed" } ?: "") +
+                ". Update it from your app store, then reopen the app.",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        PillButton("CONTINUE ANYWAY", primary = false, onClick = onContinue)
     }
 }

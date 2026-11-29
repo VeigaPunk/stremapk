@@ -6,17 +6,23 @@ import org.junit.Test
 
 class StreamProtocolTest {
     @Test fun byteRanges() {
-        assertEquals(0L..9, byteRange(null, 10))
-        assertTrue(byteRange(null, 0).isEmpty())
+        assertNull(byteRange(null, 10))
         assertEquals(0L..0, byteRange("bytes=0-0", 10))
         assertEquals(6L..9, byteRange("bytes=6-", 10))
         assertEquals(6L..9, byteRange("bytes=6-999", 10))
         assertEquals(8L..9, byteRange("bytes=-2", 10))
         assertEquals(0L..9, byteRange("Bytes=-200", 10))
         assertEquals(4_500_000_000L..4_999_999_999L, byteRange("bytes=4500000000-", 5_000_000_000))
+        // A last-byte-pos past the end (even one that overflows a Long) means "to the end".
+        assertEquals(2L..9, byteRange("bytes=2-99999999999999999999", 10))
     }
-    @Test fun rejectsUnsatisfiableOrMultipleRanges() {
-        for (header in listOf("bytes=2-1", "bytes=10-", "bytes=-0", "bytes=-", "bytes=0-1,4-5", "items=0-1", "bytes=+1-", "bytes=9223372036854775808-")) {
+    @Test fun ignoresUnknownUnitsAndMultipleRanges() {
+        // RFC 9110 §14.2: an unknown unit MUST be ignored; a multi-range set may be served whole.
+        assertNull(byteRange("items=0-1", 10))
+        assertNull(byteRange("bytes=0-1,4-5", 10))
+    }
+    @Test fun rejectsUnsatisfiableRanges() {
+        for (header in listOf("bytes=2-1", "bytes=10-", "bytes=-0", "bytes=-", "bytes=+1-", "bytes=9223372036854775808-")) {
             val failure = assertThrows(HttpFailure::class.java) { byteRange(header, 10) }
             assertEquals(416, failure.code)
             assertEquals("bytes */10", failure.contentRange)
@@ -33,9 +39,24 @@ class StreamProtocolTest {
         assertEquals(TorrentPath(hash.lowercase(), 2, emptyList(), emptyList()), parseTorrentPath(URI("/$hash/2?")))
     }
     @Test fun rejectsBadStreamPaths() {
-        for (path in listOf("/wrong/0", "/$hash/-2", "/$hash/0/name/extra", "/$hash/2147483648", "/$hash/%2e%2e", "/$hash/")) {
+        for (path in listOf("/wrong/0", "/$hash/-2", "/$hash/0/name/extra", "/$hash/2147483648", "/$hash/%2e%2e", "/$hash/", "/$hash/x", "/${hash}00/0")) {
             assertThrows(HttpFailure::class.java) { parseTorrentPath(URI(path)) }
         }
+    }
+    @Test fun malformedPercentEncodingIsABadRequest() {
+        for (target in listOf("/$hash/0?tr=%zz", "/$hash/0?f=%E")) {
+            assertEquals(400, assertThrows(HttpFailure::class.java) { parseRequestHead("GET $target HTTP/1.1") }.code)
+        }
+    }
+    @Test fun statisticsPathNeverStreams() {
+        // stremio-core GetStatistics asks /{hash}/{idx}/stats.json; it must not start a download.
+        assertEquals(404, assertThrows(HttpFailure::class.java) { parseTorrentPath(URI("/$hash/0/stats.json")) }.code)
+    }
+    @Test fun acceptsBase32InfoHash() {
+        // Base32 of 20 bytes 0x00..0x13, as some magnet links carry it.
+        val base32 = "AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT"
+        assertEquals("000102030405060708090a0b0c0d0e0f10111213", parseTorrentPath(URI("/$base32/1")).hash)
+        assertEquals(hexInfoHash(base32), parseTorrentPath(URI("/${base32.lowercase()}/1")).hash)
     }
     @Test fun choosesLargestMatchingFileAndPreservesIndex() {
         val paths = listOf("sample.mkv", "Series.S02E03.1080p.mkv", "series.s02e03.720p.mkv", "other.mkv")
@@ -58,5 +79,19 @@ class StreamProtocolTest {
         assertEquals("video/mp2t", mediaType("film.m2ts"))
         assertEquals("audio/flac", mediaType("sound.flac"))
         assertEquals("application/octet-stream", mediaType("README"))
+    }
+    @Test fun statusLinesMatchTheirCodes() {
+        assertEquals("Forbidden", statusText(403))
+        assertEquals("Length Required", statusText(411))
+        assertEquals("Content Too Large", statusText(413))
+        assertEquals("Service Unavailable", statusText(503))
+    }
+    @Test fun evictsLeastRecentlyUsedIdleTorrentsToFitTheBudget() {
+        val lru = listOf(Triple("a", true, 500L), Triple("b", false, 900L), Triple("c", true, 300L), Triple("d", true, 100L))
+        assertEquals(emptyList<String>(), evictionOrder(lru, null))
+        assertEquals(listOf("a", "c"), evictionOrder(lru, 1_000L))
+        assertEquals(emptyList<String>(), evictionOrder(lru, 2_000L))
+        // "No caching": every idle torrent goes, the one being streamed stays.
+        assertEquals(listOf("a", "c", "d"), evictionOrder(lru, 0L))
     }
 }

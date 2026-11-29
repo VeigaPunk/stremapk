@@ -30,7 +30,8 @@ class NativeBridge(activity: MainActivity) {
             WebChannel.playError(error.message ?: "Invalid play payload")
             return
         }
-        val json = payloadJson ?: return
+        // Hand on the capped, normalized form: it rides an Intent and the saved state.
+        val json = payload.toJson()
         main.post {
             val host = activity.get()
             if (host == null || host.isFinishing || host.isDestroyed) {
