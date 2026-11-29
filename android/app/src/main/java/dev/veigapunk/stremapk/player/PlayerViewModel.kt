@@ -1,11 +1,11 @@
 package dev.veigapunk.stremapk.player
 
 import android.app.Application
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -147,6 +147,43 @@ class PlayerViewModel(
         }
     }
 
+    /** Content-Type of the last answer for the stream URL itself, for [StreamType.afterUnrecognized]. */
+    private var streamContentType: String? = null
+
+    private val streamResponses = object : AnalyticsListener {
+        override fun onLoadCompleted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+        ) = record(loadEventInfo)
+
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: java.io.IOException,
+            wasCanceled: Boolean,
+        ) = record(loadEventInfo)
+
+        private fun record(info: LoadEventInfo) {
+            if (info.dataSpec.uri.toString() != payload?.url) return
+            info.responseHeaders.entries
+                .firstOrNull { (name, _) -> name.equals("Content-Type", ignoreCase = true) }
+                ?.value?.firstOrNull()
+                ?.let { streamContentType = it }
+        }
+    }
+
+    /**
+     * HLS or DASH MIME type when known ([StreamType]); null lets Media3 pick, which means
+     * progressive for a URL without `.m3u8`/`.mpd`.
+     */
+    private var streamMime: String?
+        get() = saved.get<String>(KEY_MIME)
+        set(value) {
+            saved[KEY_MIME] = value
+        }
+
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (payload == null) return
@@ -178,6 +215,20 @@ class PlayerViewModel(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // No known container in the bytes: an adaptive stream behind a URL without
+            // `.m3u8`/`.mpd`. Retry once with the type its Content-Type suggests. Torrent
+            // files are always progressive.
+            val current = payload
+            if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
+                streamMime == null && current != null && !current.isTorrent
+            ) {
+                val retryAs = StreamType.afterUnrecognized(streamContentType)
+                if (retryAs != null) {
+                    streamMime = retryAs
+                    prepareSource(player.currentPosition)
+                    return
+                }
+            }
             // A picked subtitle that never played is the likely culprit: drop it and resume.
             if (attachedExternal != null && !externalConfirmed) {
                 notice = SUBTITLE_FAILED
@@ -196,6 +247,7 @@ class PlayerViewModel(
     init {
         player.addListener(listener)
         player.addAnalyticsListener(subtitleLoadErrors)
+        player.addAnalyticsListener(streamResponses)
         viewModelScope.launch {
             while (isActive) {
                 delay(PROGRESS_INTERVAL_MS)
@@ -228,12 +280,14 @@ class PlayerViewModel(
         if (!restoring) {
             attachedExternal = null
             failedExternals.clear()
+            streamMime = StreamType.fromContentType(parsed.contentType) ?: StreamType.fromUrl(parsed.url)
         }
+        streamContentType = null
         saved[KEY_PAYLOAD] = payloadJson
         saved[KEY_POSITION] = start
         payload = parsed
         notice = null
-        mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory(parsed.url))
+        mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory(parsed))
             .setLoadErrorHandlingPolicy(NoRetryOnClientError)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -332,6 +386,7 @@ class PlayerViewModel(
             }
         }
         player.removeAnalyticsListener(subtitleLoadErrors)
+        player.removeAnalyticsListener(streamResponses)
         player.removeListener(listener)
         player.release()
     }
@@ -431,7 +486,7 @@ class PlayerViewModel(
 
     private fun mediaItem(payload: PlayerPayload, external: Int?): MediaItem {
         val subtitle = external?.let(payload.subtitles::getOrNull)?.let { sub ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+            MediaItem.SubtitleConfiguration.Builder(sub.url.toUri())
                 .setId(externalId(external))
                 .setMimeType(subtitleMime(sub))
                 .setLanguage(sub.lang)
@@ -440,11 +495,12 @@ class PlayerViewModel(
         }
         return MediaItem.Builder()
             .setUri(payload.url)
+            .setMimeType(streamMime)
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(payload.title)
                     .setSubtitle(payload.subtitle)
-                    .setArtworkUri(payload.poster?.let(Uri::parse))
+                    .setArtworkUri(payload.poster?.toUri())
                     .build(),
             )
             .setSubtitleConfigurations(listOfNotNull(subtitle))
@@ -493,15 +549,23 @@ class PlayerViewModel(
         return PlaybackError(message = message, code = error.errorCodeName)
     }
 
-    private fun dataSourceFactory(url: String): DataSource.Factory {
-        val host = Uri.parse(url).host.orEmpty()
+    private fun dataSourceFactory(payload: PlayerPayload): DataSource.Factory {
+        val host = payload.url.toUri().host.orEmpty()
         val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("Stremapk/${BuildConfig.VERSION_NAME}")
-            .setAllowCrossProtocolRedirects(true)
-            // Loopback torrents can spend ~55s on metadata + first piece before headers.
-            .setConnectTimeoutMs(if (loopback) 15_000 else 30_000)
-            .setReadTimeoutMs(if (loopback) 90_000 else 30_000)
+        val userAgent = "Stremapk/${BuildConfig.VERSION_NAME}"
+        // Loopback torrents can spend ~55s on metadata + first piece before headers.
+        val connectTimeoutMs = if (loopback) 15_000 else 30_000
+        val readTimeoutMs = if (loopback) 90_000 else 30_000
+        val addonHeaders = OriginHeaders(payload.url, payload.requestHeaders, payload.subtitles.map { it.url })
+        val http: HttpDataSource.Factory = if (addonHeaders.active) {
+            OriginHeadersDataSource.Factory(userAgent, connectTimeoutMs, readTimeoutMs, addonHeaders)
+        } else {
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(userAgent)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(connectTimeoutMs)
+                .setReadTimeoutMs(readTimeoutMs)
+        }
         // The torrent server answers only its own player; the key is added per request so
         // subtitles and other hosts never receive it.
         return ResolvingDataSource.Factory(DefaultDataSource.Factory(getApplication(), http)) { spec ->
@@ -528,6 +592,7 @@ class PlayerViewModel(
         const val KEY_PAYLOAD = "payload"
         const val KEY_POSITION = "positionMs"
         const val KEY_EXTERNAL = "external"
+        const val KEY_MIME = "streamMime"
         const val SUBTITLE_FAILED = "Subtitle could not be loaded"
 
         fun externalId(index: Int) = "stremapk-ext-$index"
@@ -545,7 +610,7 @@ class PlayerViewModel(
 
         fun subtitleMime(sub: SubtitleSource): String {
             sub.mimeType?.let { return it }
-            val path = Uri.parse(sub.url).lastPathSegment.orEmpty().lowercase()
+            val path = sub.url.toUri().lastPathSegment.orEmpty().lowercase()
             return when {
                 path.endsWith(".vtt") -> MimeTypes.TEXT_VTT
                 path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.TEXT_SSA

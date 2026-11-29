@@ -1,14 +1,14 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 // Modified for Stremapk on 2026-11-29: rows this client does not show (UI
 // language, web-player subtitle styling, seek keys, next-video popup, external
-// player) are no longer offered as search results. GPL-2.0.
+// player, remote HTTPS endpoint and URL, caching drive, transcoding profile) are
+// no longer offered as search results. GPL-2.0.
 
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDiscord, usePlatform, useShortcuts } from 'stremio/common';
 import { PAGES } from './constants';
 import isTraktAuthenticated from './isTraktAuthenticated';
-import { isCacheLocationSupported } from './Streaming/useCacheLocation';
 import type { SettingsGroup } from './useSettingsPages';
 
 type Candidate = {
@@ -89,12 +89,8 @@ const useSettingsSearch = (query: string, groups: SettingsGroup[], profile: Prof
             ],
             [PAGES.STREAMING]: [
                 { terms: [`${t('SETTINGS_GROUP_STREAMING_SERVER')} url address`], label: t('SETTINGS_GROUP_STREAMING_SERVER'), page: PAGES.STREAMING, row: 'urls' },
-                ...(streamingServer.remoteUrl !== null ? [row(PAGES.STREAMING, 'remoteUrl', t('SETTINGS_REMOTE_URL'), 'https link', t('COPY'))] : []),
-                ...(serverReady && auth !== null && auth.user !== null && streamingServer.networkInfo?.type === 'Ready' ? [row(PAGES.STREAMING, 'https', t('SETTINGS_STREAMING_HTTPS_ENDPOINT'), 'ssl')] : []),
                 ...(serverReady ? [row(PAGES.STREAMING, 'cache', t('SETTINGS_SERVER_CACHE_SIZE'), 'disk storage')] : []),
-                ...(isCacheLocationSupported(platform, streamingServer) ? [row(PAGES.STREAMING, 'drive', t('SETTINGS_CACHING_DRIVE'), 'disk storage folder')] : []),
                 ...(serverReady ? [row(PAGES.STREAMING, 'torrent', t('SETTINGS_SERVER_TORRENT_PROFILE'), 'peers speed')] : []),
-                ...(serverReady && streamingServer.deviceInfo?.type === 'Ready' ? [row(PAGES.STREAMING, 'transcode', t('SETTINGS_TRANSCODE_PROFILE'), 'video convert')] : []),
             ],
             [PAGES.ACCOUNT]: [
                 auth !== null ?

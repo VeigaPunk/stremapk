@@ -107,7 +107,10 @@ internal class LoopbackServer(private val streamKey: String) {
                         "/device-info" -> reply.json("""{"availableHardwareAccelerations":[]}""", headOnly)
                         "/casting" -> reply.json("[]", headOnly)
                         "/heartbeat" -> reply.json("""{"success":true}""", headOnly)
-                        else -> {
+                        else -> if (path.startsWith("/local-addon/")) {
+                            val body = localAddonResponse(path) ?: throw HttpFailure(404, "Not part of the local addon")
+                            reply.json(body, headOnly)
+                        } else {
                             val stream = parseTorrentPath(head.target)
                             // Any app on the device can reach loopback; only our player knows this key.
                             if (!hasStreamKey(head, streamKey)) throw HttpFailure(403, "Stream key required")

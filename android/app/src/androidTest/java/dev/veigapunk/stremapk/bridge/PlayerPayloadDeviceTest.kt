@@ -38,4 +38,23 @@ class PlayerPayloadDeviceTest : TestCase() {
         assertNull(PlayerPayload.parse(payload().put("poster", "content://x/y").toString()).getOrThrow().poster)
         assertEquals("Untitled", PlayerPayload.parse(payload().put("title", "t".repeat(10_000)).toString()).getOrThrow().title)
     }
+
+    fun testRequestHeadersAreFilteredAndRoundTrip() {
+        val headers = JSONObject()
+            .put("Referer", "https://site.example/")
+            .put("Host", "evil.example")
+            .put("X-Stremapk-Key", "guess")
+            .put("X-Bad", "a\r\nInjected: 1")
+            .put("X-Number", 7)
+        val json = payload()
+            .put("url", "https://cdn.example/play/1")
+            .put("isTorrent", false)
+            .put("requestHeaders", headers)
+            .put("contentType", "application/vnd.apple.mpegurl")
+        val parsed = PlayerPayload.parse(json.toString()).getOrThrow()
+        assertEquals(mapOf("Referer" to "https://site.example/"), parsed.requestHeaders)
+        assertEquals("application/vnd.apple.mpegurl", parsed.contentType)
+        assertEquals(parsed, PlayerPayload.parse(parsed.toJson()).getOrThrow())
+        assertTrue(PlayerPayload.parse(payload().put("requestHeaders", JSONArray().put("x")).toString()).getOrThrow().requestHeaders.isEmpty())
+    }
 }

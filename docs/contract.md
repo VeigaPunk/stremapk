@@ -19,16 +19,26 @@ Startup API: `StreamingServer.start(context)` initiates the server and
 `Dispatchers.IO`, never the main thread) returns true only once the socket is
 bound and `/settings` can be served. The shell must await readiness before
 loading the web bundle, otherwise the core caches a failed streaming-server
-state for the whole session.
+state for the whole session. The server's BitTorrent session (DHT on; UPnP,
+NAT-PMP and local discovery off) starts with the server, so the DHT is warm
+before the first torrent is picked; a torrent is paused about 15 seconds after
+its last request.
+
+Links: `stremio://` intents from other apps go to `ui.DeepLinkActivity`, which
+forwards them to the running `MainActivity` (`launchMode="singleTop"`) and
+finishes; a link closes an open player. The launcher icon resumes the app's task
+as it was, player included.
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion`, `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
+| GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion` (the app's version name), `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
 | POST | `/settings` | JSON body up to 16 KiB, `{success: true}`. `cacheSize` (disk budget for idle torrent data; `null` is unlimited, `0` deletes after idle) and `btMaxConnections` take effect; the other profile numbers are stored and echoed. A rejected update makes the core mark the server offline for the session, so this route must not fail on valid input. |
 | GET | `/network-info` | `{availableInterfaces: []}`. Empty on purpose: the server is loopback-only, and listing `127.0.0.1` would let a signed-in user pick it as a remote HTTPS endpoint. |
 | GET | `/device-info` | `{availableHardwareAccelerations: []}` |
 | GET | `/casting` | `[]` |
 | GET | `/heartbeat` | `{success: true}` |
+| GET | `/local-addon/manifest.json` | Manifest of the default "Local Files" addon (`org.stremio.local` 1.10.0, same resources as the descriptor bundled in stremio-core). This client does not search device files. |
+| GET | `/local-addon/stream/{type}/{id}.json` | `{streams: []}`, so the default addon is a valid addon with no results instead of a 404 on every details page. Other `/local-addon/` paths are `404`. |
 | GET, HEAD | `/{infoHash}/{fileIdx}` | Requires `X-Stremapk-Key`. File bytes, `200`/`206`/`416`, `Content-Range`, `Accept-Ranges: bytes`. A `Range` with an unknown unit or several ranges is ignored (`200`). `infoHash` is 40 hex or 32 base32 characters; a trailing file name is allowed; `/{infoHash}/{fileIdx}/stats.json` is `404`. |
 
 `HEAD` is accepted wherever `GET` is.
@@ -68,7 +78,9 @@ interface StremioNative {
   "trackers": ["udp://…"],
   "subtitles": [{"url": "https://…", "lang": "eng", "label": "English", "mimeType": "application/x-subrip"}],
   "audioLanguage": "eng",
-  "subtitlesLanguage": "eng"
+  "subtitlesLanguage": "eng",
+  "requestHeaders": {"Referer": "https://…"},
+  "contentType": "application/vnd.apple.mpegurl"
 }
 ```
 
@@ -77,6 +89,34 @@ local streaming URL (for torrents) and is the preferred `url` value; direct
 streams use `stream.url` unchanged. `player.subtitles` is a flat array of
 `{lang, url, id, origin}` when ready. Start position is milliseconds. The native
 player never contacts addons.
+
+`requestHeaders` and `contentType` come from the stream's
+`behaviorHints.proxyHeaders` (`request`, and `response["content-type"]`); both are
+optional and sent only for non-torrent streams. Upstream routes such streams
+through the streaming server's `/proxy/d=<stream origin>&h=…` route; this client
+has no proxy, so the native player applies the headers itself with the same scope:
+
+- `PlayerPayload.parse` keeps string members whose name is an RFC 9110 token of at
+  most 64 characters and whose value (trimmed) is at most 2048 characters of
+  visible ASCII, space or tab (no CR, LF or other control characters). It drops
+  `Host`, `Content-Length`, `Content-Encoding`, `Transfer-Encoding`, `Connection`,
+  `Keep-Alive`, `TE`, `Trailer`, `Upgrade`, `Expect`, `Range`, `If-Range`,
+  `Accept-Encoding`, every `Proxy-*` name and `X-Stremapk-Key` (any case), and a
+  repeated name after its first use. At most 16 headers and 8192 name+value
+  characters are kept, in input order.
+- A request carries them only while every hop, the URL asked for and each
+  redirect target, has the stream URL's origin (scheme, host and port). Segments
+  and playlists on that origin get them; other hosts, a redirect away from the
+  origin (and anything after it), subtitle URLs and loopback hosts, including
+  this streaming server, never do. An addon `User-Agent` replaces the player's.
+
+Stream type: an HLS or DASH `contentType`, then a URL path ending in
+`.m3u8`/`.m3u`/`.mpd` (or a query such as `format=m3u8`, `type=dash`), selects the
+adaptive source; anything else starts progressive with no extra request. If the
+progressive source finds no known container, the player retries once as HLS or
+DASH according to the response `Content-Type` (HLS or DASH type; XML means DASH;
+text, `application/octet-stream` or none means HLS). Torrent streams are always
+progressive.
 
 ## 3. Native -> web progress
 
@@ -97,11 +137,19 @@ screen is open.
 
 - Replace `src/routes/Player/Player.js` with a bridge screen. It still uses
   `usePlayer` to load the core player model, then calls `StremioNative.play`.
-- Offer Torrentio once per account on the Board (`src/App/TorrentioPrompt.js`),
-  unless an addon with a transport URL on `torrentio.strem.fun` or id
-  `com.stremio.torrentio.addon` is present. No request to that host and no
-  `InstallAddon` dispatch happens before the user taps Install; declining is
-  remembered per account.
+- Settings > Streaming shows the server URL list, cache size and torrent profile
+  only; the remote HTTPS endpoint, remote URL, caching drive and transcoding
+  profile rows and their search entries are removed, because this server is
+  loopback-only and has no transcoder.
+- Install Torrentio automatically once per account (`src/App/AutoInstallTorrentio.js`,
+  mounted in `src/App/App.js`) after the core profile is ready, by fetching
+  `https://torrentio.strem.fun/manifest.json` and dispatching `InstallAddon`.
+  It is skipped when an addon with a transport URL on `torrentio.strem.fun` or id
+  `com.stremio.torrentio.addon` is present. Once Torrentio has been seen installed
+  for an account (`localStorage` `stremapk.torrentio.seen.<account>`), a later
+  uninstall is respected; a choice recorded by the 0.2.0 prompt
+  (`stremapk.torrentio.choice.<account>`, install or decline) counts the same.
+  Failures are only logged; at most two attempts are made per account per app run.
 - Theme is appended via `src/App/styles.less` or an imported `theme.less`; font
   files live in `src/assets/fonts/` and the APK web assets.
 - Do not change core logic, addon protocol, or the bridge contract.

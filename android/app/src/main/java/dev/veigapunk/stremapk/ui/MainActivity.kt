@@ -2,6 +2,7 @@ package dev.veigapunk.stremapk.ui
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -84,7 +86,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
-        pendingHash = DeepLinks.toHash(intent?.dataString)
+        pendingHash = DeepLinks.toHash(intent?.getStringExtra(EXTRA_LINK))
         startBoot()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        DeepLinks.toHash(intent.dataString)?.let(::navigateHash)
+        DeepLinks.toHash(intent.getStringExtra(EXTRA_LINK))?.let(::navigateHash)
     }
 
     /**
@@ -130,7 +132,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openExternal(url: String) {
-        openExternal(Uri.parse(url))
+        openExternal(url.toUri())
     }
 
     /** stremio-core caches the first streaming-server handshake, so wait for `/settings`. */
@@ -296,24 +298,39 @@ class MainActivity : ComponentActivity() {
             when (message.messageLevel()) {
                 ConsoleMessage.MessageLevel.ERROR -> Log.e(CONSOLE_TAG, line)
                 ConsoleMessage.MessageLevel.WARNING -> Log.w(CONSOLE_TAG, line)
-                else -> Log.d(CONSOLE_TAG, line)
+                // Upstream logs routine state (addon URLs, core actions) at info/debug level.
+                else -> if (BuildConfig.DEBUG) Log.d(CONSOLE_TAG, line)
             }
             return true
         }
     }
 
-    private companion object {
-        const val TAG = "Stremapk"
-        const val CONSOLE_TAG = "StremapkWeb"
-        const val SERVER_TIMEOUT_MS = 10_000L
-        val ASSET_HOST: String = Uri.parse(WebAssetPathHandler.ORIGIN).host!!
-        val EXTERNAL_SCHEMES = setOf("http", "https", "mailto")
+    companion object {
+        private const val TAG = "Stremapk"
+        private const val CONSOLE_TAG = "StremapkWeb"
+        private const val SERVER_TIMEOUT_MS = 10_000L
+        private const val EXTRA_LINK = "dev.veigapunk.stremapk.LINK"
+        private val ASSET_HOST: String = WebAssetPathHandler.ORIGIN.toUri().host!!
+        private val EXTERNAL_SCHEMES = setOf("http", "https", "mailto")
+
+        /**
+         * Opens [link] (`stremio://…`, mapped by [DeepLinks]) in the running app. It clears a
+         * player above the web app and reuses that instance; when the app is not running it
+         * starts a task whose root intent matches the launcher's, so a later tap on the
+         * launcher icon resumes the task instead of stacking a second MainActivity.
+         */
+        fun linkIntent(context: Context, link: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .putExtra(EXTRA_LINK, link)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         /**
          * Standard Chrome Mobile UA (no WebView `wv`/`Version/4.0` markers, always
          * `Mobile`) so stremio-web keeps its mobile viewport and Bowser sees a phone.
          */
-        fun mobileUserAgent(webViewUa: String): String {
+        private fun mobileUserAgent(webViewUa: String): String {
             var ua = webViewUa
                 .replace("; wv)", ")")
                 .replace(Regex("""Version/[\d.]+ """), "")

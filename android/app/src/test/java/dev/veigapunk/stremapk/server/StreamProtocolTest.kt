@@ -38,6 +38,16 @@ class StreamProtocolTest {
     @Test fun trackerlessCoreUrlMayEndWithQuestionMark() {
         assertEquals(TorrentPath(hash.lowercase(), 2, emptyList(), emptyList()), parseTorrentPath(URI("/$hash/2?")))
     }
+    @Test fun localAddonIsAnEmptyValidAddon() {
+        val manifest = localAddonResponse("/local-addon/manifest.json")!!
+        assertTrue(manifest.contains("\"id\":\"org.stremio.local\""))
+        assertTrue(manifest.contains("\"version\":\"1.10.0\""))
+        assertEquals("""{"streams":[]}""", localAddonResponse("/local-addon/stream/movie/tt1727587.json"))
+        assertEquals("""{"streams":[]}""", localAddonResponse("/local-addon/stream/series/tt0944947:1:2.json"))
+        assertNull(localAddonResponse("/local-addon/meta/other/bt:abc.json"))
+        assertNull(localAddonResponse("/local-addon/stream/movie/../../settings.json"))
+        assertNull(localAddonResponse("/local-addon/"))
+    }
     @Test fun rejectsBadStreamPaths() {
         for (path in listOf("/wrong/0", "/$hash/-2", "/$hash/0/name/extra", "/$hash/2147483648", "/$hash/%2e%2e", "/$hash/", "/$hash/x", "/${hash}00/0")) {
             assertThrows(HttpFailure::class.java) { parseTorrentPath(URI(path)) }

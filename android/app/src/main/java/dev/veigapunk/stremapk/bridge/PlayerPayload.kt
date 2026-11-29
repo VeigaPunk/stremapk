@@ -32,6 +32,13 @@ data class PlayerPayload(
     /** Preferred track languages from the Stremio profile (ISO 639-2, e.g. `eng`); null = no preference. */
     val audioLanguage: String? = null,
     val subtitlesLanguage: String? = null,
+    /**
+     * Addon `behaviorHints.proxyHeaders.request`, already filtered by [parse]. The player
+     * sends them only to the stream's own origin (player/OriginHeaders.kt).
+     */
+    val requestHeaders: Map<String, String> = emptyMap(),
+    /** Addon `behaviorHints.proxyHeaders.response["content-type"]`: a stream type hint. */
+    val contentType: String? = null,
 ) {
     /** Compact form for the Activity Intent and saved state; lists are already capped by [parse]. */
     fun toJson(): String = JSONObject()
@@ -54,6 +61,8 @@ data class PlayerPayload(
         )
         .putOpt("audioLanguage", audioLanguage)
         .putOpt("subtitlesLanguage", subtitlesLanguage)
+        .apply { if (requestHeaders.isNotEmpty()) put("requestHeaders", JSONObject(requestHeaders as Map<*, *>)) }
+        .putOpt("contentType", contentType)
         .toString()
 
     companion object {
@@ -92,6 +101,8 @@ data class PlayerPayload(
                 subtitles = obj.optJSONArray("subtitles").subtitleSources().take(MAX_SUBTITLES),
                 audioLanguage = obj.text("audioLanguage"),
                 subtitlesLanguage = obj.text("subtitlesLanguage"),
+                requestHeaders = RequestHeaders.sanitize(obj.optJSONObject("requestHeaders").stringMembers()),
+                contentType = obj.text("contentType"),
             )
         }
 
@@ -109,6 +120,14 @@ data class PlayerPayload(
             return (0 until length()).mapNotNull { i ->
                 if (isNull(i)) null else optString(i).trim().takeIf { it.isNotEmpty() && it.length <= MAX_URL_CHARS }
             }
+        }
+
+        /** String members of a JSON object; other value types are dropped. */
+        private fun JSONObject?.stringMembers(): List<Pair<String, String>> {
+            if (this == null) return emptyList()
+            return keys().asSequence().take(RequestHeaders.MAX_INPUT_FIELDS).mapNotNull { name ->
+                (opt(name) as? String)?.let { name to it }
+            }.toList()
         }
 
         private fun JSONArray?.subtitleSources(): List<SubtitleSource> {
