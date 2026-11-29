@@ -1,0 +1,545 @@
+package dev.veigapunk.stremapk.player
+
+import android.app.Application
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import dev.veigapunk.stremapk.BuildConfig
+import dev.veigapunk.stremapk.bridge.PlayerPayload
+import dev.veigapunk.stremapk.bridge.SubtitleSource
+import dev.veigapunk.stremapk.bridge.WebChannel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * One row of the subtitle picker. Embedded rows carry their track [group];
+ * external rows point at `payload.subtitles[external]` and are attached lazily.
+ */
+data class TextTrack(
+    val label: String,
+    val detail: String?,
+    val selected: Boolean,
+    val group: Tracks.Group? = null,
+    val index: Int = 0,
+    val external: Int? = null,
+)
+
+data class PlaybackError(val message: String, val code: String)
+
+data class PlaybackUi(
+    val playWhenReady: Boolean = false,
+    val buffering: Boolean = true,
+    val ended: Boolean = false,
+    val durationMs: Long = 0L,
+    val error: PlaybackError? = null,
+    val subtitlesOff: Boolean = true,
+    val embedded: List<TextTrack> = emptyList(),
+    val externals: List<TextTrack> = emptyList(),
+    val notice: String? = null,
+)
+
+/**
+ * Owns the ExoPlayer so playback survives Activity recreation and reports
+ * progress to stremio-core through [WebChannel] (docs/contract.md §3).
+ *
+ * External subtitles are attached one at a time, only when picked: OpenSubtitles
+ * returns dozens of entries and a single dead URL would otherwise fail the
+ * whole MergingMediaSource before playback starts.
+ */
+@OptIn(UnstableApi::class)
+class PlayerViewModel(
+    application: Application,
+    private val saved: SavedStateHandle,
+) : AndroidViewModel(application) {
+
+    val player: ExoPlayer = ExoPlayer.Builder(application)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .build()
+
+    var payload: PlayerPayload? by mutableStateOf(null)
+        private set
+
+    var ui: PlaybackUi by mutableStateOf(PlaybackUi())
+        private set
+
+    private var mediaSourceFactory: DefaultMediaSourceFactory? = null
+    private var notice: String? = null
+    private var closedByWeb = false
+
+    /** Index into payload.subtitles currently attached to the media source. */
+    private var attachedExternal: Int?
+        get() = saved.get<Int>(KEY_EXTERNAL)
+        set(value) {
+            saved[KEY_EXTERNAL] = value
+        }
+
+    /** True once playback reached READY with [attachedExternal] attached. */
+    private var externalConfirmed = false
+
+    /** Select [attachedExternal]'s track as soon as it shows up in currentTracks. */
+    private var selectExternalPending = false
+
+    /** External subtitles whose download failed for the current payload. */
+    private val failedExternals = mutableSetOf<Int>()
+
+    /**
+     * Media3 keeps playing when a side-loaded subtitle download fails; surface
+     * it instead of leaving a silently empty track selected.
+     */
+    private val subtitleLoadErrors = object : AnalyticsListener {
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: java.io.IOException,
+            wasCanceled: Boolean,
+        ) {
+            val index = attachedExternal ?: return
+            val url = payload?.subtitles?.getOrNull(index)?.url ?: return
+            if (loadEventInfo.dataSpec.uri.toString() != url && loadEventInfo.uri.toString() != url) return
+            failedExternals += index
+            selectExternalPending = false
+            notice = SUBTITLE_FAILED
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            refreshUi()
+        }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (payload == null) return
+            reportTime()
+            WebChannel.pausedChanged(!playWhenReady)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (payload == null) return
+            when (playbackState) {
+                Player.STATE_READY -> externalConfirmed = true
+                Player.STATE_ENDED -> {
+                    reportTime()
+                    WebChannel.ended()
+                }
+            }
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (selectExternalPending) {
+                val group = attachedGroup(tracks) ?: return
+                selectExternalPending = false
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                    .build()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            // A picked subtitle that never played is the likely culprit: drop it and resume.
+            if (attachedExternal != null && !externalConfirmed) {
+                notice = SUBTITLE_FAILED
+                attachedExternal?.let(failedExternals::add)
+                attachedExternal = null
+                selectExternalPending = false
+                prepareSource(player.currentPosition)
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            refreshUi()
+        }
+    }
+
+    init {
+        player.addListener(listener)
+        player.addAnalyticsListener(subtitleLoadErrors)
+        viewModelScope.launch {
+            while (isActive) {
+                delay(PROGRESS_INTERVAL_MS)
+                if (player.isPlaying) {
+                    reportTime()
+                    savePosition()
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads [payloadJson] unless it is already playing. Resumes from the saved
+     * position after process recreation, otherwise from `startPositionMs`.
+     * Returns false (after notifying the web) when the payload is invalid.
+     */
+    fun load(payloadJson: String?): Boolean {
+        val loadedJson = saved.get<String>(KEY_PAYLOAD)
+        if (payload != null && payloadJson == loadedJson) return true
+        val parsed = PlayerPayload.parse(payloadJson).getOrElse { error ->
+            WebChannel.playError(error.message ?: "Invalid play payload")
+            return false
+        }
+        val restoring = payloadJson == loadedJson
+        val start = if (restoring) {
+            saved.get<Long>(KEY_POSITION) ?: parsed.startPositionMs
+        } else {
+            parsed.startPositionMs
+        }
+        if (!restoring) {
+            attachedExternal = null
+            failedExternals.clear()
+        }
+        saved[KEY_PAYLOAD] = payloadJson
+        saved[KEY_POSITION] = start
+        payload = parsed
+        notice = null
+        mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory(parsed.url))
+            .setLoadErrorHandlingPolicy(NoRetryOnClientError)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+        selectExternalPending = attachedExternal != null
+        prepareSource(start)
+        player.playWhenReady = true
+        return true
+    }
+
+    fun togglePlay() {
+        when {
+            player.playbackState == Player.STATE_ENDED -> {
+                player.seekTo(0L)
+                player.play()
+            }
+            player.playWhenReady -> player.pause()
+            else -> player.play()
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val duration = player.duration
+        val target = if (duration == C.TIME_UNSET) positionMs else positionMs.coerceIn(0L, duration)
+        player.seekTo(target.coerceAtLeast(0L))
+        savePosition()
+    }
+
+    fun retry() {
+        if (payload == null) return
+        notice = null
+        player.prepare()
+        player.play()
+    }
+
+    /** `null` turns subtitles off. */
+    fun selectText(track: TextTrack?) {
+        notice = null
+        if (track?.external != null && track.external in failedExternals) {
+            notice = SUBTITLE_FAILED
+            refreshUi()
+            return
+        }
+        val params = player.trackSelectionParameters.buildUpon()
+        when {
+            track == null -> params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            track.group != null -> params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, track.index))
+            track.external == attachedExternal && attachedGroup(player.currentTracks) != null -> {
+                val group = attachedGroup(player.currentTracks)!!
+                params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+            }
+            else -> {
+                attachedExternal = track.external
+                selectExternalPending = true
+                prepareSource(player.currentPosition)
+                refreshUi()
+                return
+            }
+        }
+        player.trackSelectionParameters = params.build()
+        refreshUi()
+    }
+
+    /** Activity went to the background. */
+    fun onBackground() {
+        player.pause()
+        savePosition()
+    }
+
+    /** The web asked to close the player; it already knows, so skip `player-closed`. */
+    fun markClosedByWeb() {
+        closedByWeb = true
+    }
+
+    fun clearNotice() {
+        notice = null
+        refreshUi()
+    }
+
+    override fun onCleared() {
+        if (payload != null) {
+            reportTime()
+            if (!closedByWeb) {
+                WebChannel.playerClosed(
+                    timeMs = player.currentPosition,
+                    durationMs = knownDuration(),
+                    ended = player.playbackState == Player.STATE_ENDED,
+                )
+            }
+        }
+        player.removeAnalyticsListener(subtitleLoadErrors)
+        player.removeListener(listener)
+        player.release()
+    }
+
+    private fun prepareSource(positionMs: Long) {
+        val current = payload ?: return
+        val factory = mediaSourceFactory ?: return
+        val source: MediaSource = factory.createMediaSource(mediaItem(current, attachedExternal))
+        externalConfirmed = false
+        player.setMediaSource(source, positionMs)
+        player.prepare()
+    }
+
+    private fun reportTime() {
+        if (payload == null || player.playbackState == Player.STATE_IDLE) return
+        val duration = knownDuration()
+        if (duration == 0L && !player.isCurrentMediaItemLive) return
+        val time = if (player.playbackState == Player.STATE_ENDED) duration else player.currentPosition
+        WebChannel.timeChanged(time, duration)
+    }
+
+    private fun savePosition() {
+        if (payload != null) saved[KEY_POSITION] = player.currentPosition
+    }
+
+    private fun knownDuration(): Long = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+
+    private fun attachedGroup(tracks: Tracks): Tracks.Group? {
+        val id = attachedExternal?.let(::externalId) ?: return null
+        return tracks.groups.firstOrNull { group ->
+            group.type == C.TRACK_TYPE_TEXT && group.getTrackFormat(0).id?.contains(id) == true
+        }
+    }
+
+    private fun refreshUi() {
+        val state = player.playbackState
+        val tracks = player.currentTracks
+        // A failed download leaves Media3 reporting the dead track as selected; show it as off.
+        val attached = attachedGroup(tracks)
+        val liveAttached = attached?.takeUnless { attachedExternal in failedExternals }
+        val textSelected = tracks.groups.any {
+            it.type == C.TRACK_TYPE_TEXT && it.isSelected && (it != attached || liveAttached != null)
+        }
+        ui = PlaybackUi(
+            playWhenReady = player.playWhenReady,
+            buffering = state == Player.STATE_BUFFERING ||
+                (state == Player.STATE_IDLE && player.playerError == null),
+            ended = state == Player.STATE_ENDED,
+            durationMs = knownDuration(),
+            error = player.playerError?.let(::describe),
+            subtitlesOff = !textSelected && !selectExternalPending,
+            embedded = embeddedTracks(tracks, attached),
+            externals = externalTracks(liveAttached),
+            notice = notice,
+        )
+    }
+
+    private fun embeddedTracks(tracks: Tracks, attached: Tracks.Group?): List<TextTrack> {
+        var n = 0
+        return tracks.groups
+            .filter { it.type == C.TRACK_TYPE_TEXT && it != attached }
+            .flatMap { group ->
+                (0 until group.length).filter(group::isTrackSupported).map { index ->
+                    val format = group.getTrackFormat(index)
+                    n += 1
+                    TextTrack(
+                        label = languageName(format.language) ?: format.label ?: "Track $n",
+                        detail = format.label?.takeIf { languageName(format.language) != null },
+                        selected = group.isTrackSelected(index),
+                        group = group,
+                        index = index,
+                    )
+                }
+            }
+    }
+
+    private fun externalTracks(attached: Tracks.Group?): List<TextTrack> {
+        val subs = payload?.subtitles.orEmpty()
+        val device = Locale.getDefault().language
+        val seen = HashMap<String, Int>()
+        return subs.indices
+            .sortedBy { i -> if (normalized(subs[i].lang) == device) 0 else 1 }
+            .map { i ->
+                val sub = subs[i]
+                val name = languageName(sub.lang) ?: sub.lang ?: "Subtitle"
+                val count = seen.merge(name, 1, Int::plus)!!
+                val selected = i == attachedExternal &&
+                    (selectExternalPending || attached?.isSelected == true)
+                TextTrack(
+                    label = if (count > 1) "$name $count" else name,
+                    detail = if (i in failedExternals) "Unavailable" else sub.label,
+                    selected = selected,
+                    external = i,
+                )
+            }
+    }
+
+    private fun mediaItem(payload: PlayerPayload, external: Int?): MediaItem {
+        val subtitle = external?.let(payload.subtitles::getOrNull)?.let { sub ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setId(externalId(external))
+                .setMimeType(subtitleMime(sub))
+                .setLanguage(sub.lang)
+                .setLabel(sub.label)
+                .build()
+        }
+        return MediaItem.Builder()
+            .setUri(payload.url)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(payload.title)
+                    .setSubtitle(payload.subtitle)
+                    .setArtworkUri(payload.poster?.let(Uri::parse))
+                    .build(),
+            )
+            .setSubtitleConfigurations(listOfNotNull(subtitle))
+            .build()
+    }
+
+    private fun describe(error: PlaybackException): PlaybackError {
+        val http = error.cause as? HttpDataSource.InvalidResponseCodeException
+        val message = if (http != null) {
+            // The torrent server explains 503s in plain text; HTML error pages are noise.
+            // HttpURLConnection maps the status line under a null key.
+            val plain = http.headerFields.entries.any { entry ->
+                val key: String? = entry.key
+                key.equals("Content-Type", ignoreCase = true) &&
+                    entry.value.orEmpty().any { it.startsWith("text/plain") }
+            }
+            val body = if (plain) http.responseBody.decodeToString().trim().take(240) else ""
+            "Stream answered HTTP ${http.responseCode}" + if (body.isNotEmpty()) "\n$body" else ""
+        } else {
+            when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+                    "Cannot reach the stream."
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    "The stream timed out. The torrent may have no peers yet."
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+                    "The stream was not found."
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+                    "This file format cannot be played."
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+                    "This device cannot decode this video."
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
+                    "Audio output failed."
+                PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ->
+                    "Fell behind the live stream."
+                else -> error.message ?: "Playback failed."
+            }
+        }
+        return PlaybackError(message = message, code = error.errorCodeName)
+    }
+
+    private fun dataSourceFactory(url: String): DefaultDataSource.Factory {
+        val host = Uri.parse(url).host.orEmpty()
+        val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent("Stremapk/${BuildConfig.VERSION_NAME}")
+            .setAllowCrossProtocolRedirects(true)
+            // Loopback torrents can spend ~55s on metadata + first piece before headers.
+            .setConnectTimeoutMs(if (loopback) 15_000 else 30_000)
+            .setReadTimeoutMs(if (loopback) 90_000 else 30_000)
+        return DefaultDataSource.Factory(getApplication(), http)
+    }
+
+    /**
+     * 4xx answers (dead subtitle links, expired direct URLs) will not heal by
+     * retrying; fail at once so the error pane or subtitle fallback shows. 5xx,
+     * e.g. the torrent server's 503 while peers are found, keeps default retries.
+     */
+    private object NoRetryOnClientError : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val http = info.exception as? HttpDataSource.InvalidResponseCodeException
+            if (http != null && http.responseCode in 400..499) return C.TIME_UNSET
+            return super.getRetryDelayMsFor(info)
+        }
+    }
+
+    private companion object {
+        const val PROGRESS_INTERVAL_MS = 5_000L
+        const val KEY_PAYLOAD = "payload"
+        const val KEY_POSITION = "positionMs"
+        const val KEY_EXTERNAL = "external"
+        const val SUBTITLE_FAILED = "Subtitle could not be loaded"
+
+        fun externalId(index: Int) = "stremapk-ext-$index"
+
+        fun languageName(tag: String?): String? {
+            if (tag.isNullOrBlank() || tag == C.LANGUAGE_UNDETERMINED) return null
+            return Locale.forLanguageTag(normalized(tag)).getDisplayLanguage(Locale.ENGLISH)
+                .takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
+                ?.replaceFirstChar { it.uppercase() }
+        }
+
+        /** ISO 639-2 (`eng`, as sent by Stremio addons) to the 2-letter form Locale prefers. */
+        fun normalized(tag: String?): String =
+            tag?.let(Util::normalizeLanguageCode)?.substringBefore('-').orEmpty()
+
+        fun subtitleMime(sub: SubtitleSource): String {
+            sub.mimeType?.let { return it }
+            val path = Uri.parse(sub.url).lastPathSegment.orEmpty().lowercase()
+            return when {
+                path.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+                path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+                path.endsWith(".ttml") || path.endsWith(".dfxp") -> MimeTypes.APPLICATION_TTML
+                // Stremio subtitle addons (OpenSubtitles v3) serve SRT without an extension.
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+        }
+    }
+}

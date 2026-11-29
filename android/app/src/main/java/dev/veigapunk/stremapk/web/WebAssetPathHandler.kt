@@ -13,22 +13,33 @@ import java.io.ByteArrayInputStream
  */
 class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
 
+    // The WebView reads and closes the stream after handle() returns, so the
+    // asset streams below must not be closed here.
     override fun handle(path: String): WebResourceResponse? {
         val clean = path.trimStart('/')
         if (clean.isEmpty()) return index()
         return runCatching {
-            context.assets.open("web/$clean").use { stream ->
-                WebResourceResponse(mimeOf(clean), null, 200, "OK", corsHeaders(), stream)
-            }
+            WebResourceResponse(
+                mimeOf(clean),
+                null,
+                200,
+                "OK",
+                corsHeaders(),
+                context.assets.open("web/$clean"),
+            )
         }.getOrElse {
             if (!clean.substringAfterLast('/').contains('.')) index() else notFound()
         }
     }
 
+    /** SPA entry; falls back to the bundled placeholder until the web build is packaged. */
     private fun index(): WebResourceResponse? = runCatching {
-        context.assets.open("web/index.html").use { stream ->
-            WebResourceResponse("text/html", "utf-8", 200, "OK", corsHeaders(), stream)
+        val stream = if (hasBundle(context)) {
+            context.assets.open(INDEX)
+        } else {
+            context.assets.open(PLACEHOLDER)
         }
+        WebResourceResponse("text/html", "utf-8", 200, "OK", corsHeaders(), stream)
     }.getOrNull()
 
     private fun notFound(): WebResourceResponse =
@@ -66,5 +77,19 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
                 ?: "application/octet-stream"
         }
+    }
+
+    companion object {
+        const val ORIGIN = "https://appassets.androidplatform.net"
+        private const val INDEX = "web/index.html"
+        private const val PLACEHOLDER = "placeholder.html"
+
+        @Volatile
+        private var bundled: Boolean? = null
+
+        /** True when `scripts/build-web.sh` packaged the stremio-web build into the APK. */
+        fun hasBundle(context: Context): Boolean = bundled ?: runCatching {
+            context.assets.open(INDEX).close()
+        }.isSuccess.also { bundled = it }
     }
 }

@@ -1,43 +1,54 @@
 package dev.veigapunk.stremapk.bridge
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
+import dev.veigapunk.stremapk.BuildConfig
 import dev.veigapunk.stremapk.ui.MainActivity
+import java.lang.ref.WeakReference
 
 /**
- * JS bridge exposed as `window.StremioNative`.
+ * JS bridge exposed as `window.StremioNative` (docs/contract.md §2).
  *
- * Contract: docs/contract.md. The shell owner completes playback launch and
- * progress reporting; method names are consumed by the web overlay.
+ * Methods run on the WebView's JavaBridge thread; anything touching Android UI
+ * is posted to the main thread. The Activity is held weakly.
  */
-class NativeBridge(private val activity: MainActivity) {
+class NativeBridge(activity: MainActivity) {
+
+    private val activity = WeakReference(activity)
+    private val main = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
     fun isNative(): Boolean = true
 
     @JavascriptInterface
-    fun play(payloadJson: String) {
-        activity.onPlayRequested(payloadJson)
+    fun version(): String = BuildConfig.VERSION_NAME
+
+    @JavascriptInterface
+    fun play(payloadJson: String?) {
+        val payload = PlayerPayload.parse(payloadJson).getOrElse { error ->
+            WebChannel.playError(error.message ?: "Invalid play payload")
+            return
+        }
+        val json = payloadJson ?: return
+        main.post {
+            val host = activity.get()
+            if (host == null || host.isFinishing || host.isDestroyed) {
+                WebChannel.playError("App is not ready to play ${payload.title}")
+            } else {
+                host.launchPlayer(json)
+            }
+        }
     }
 
     @JavascriptInterface
     fun closePlayer() {
-        activity.onPlayerClosed()
+        main.post { activity.get()?.closePlayer() }
     }
 
     @JavascriptInterface
-    fun openExternal(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        activity.startActivity(intent)
+    fun openExternal(url: String?) {
+        if (url == null || !PlayerPayload.isHttpUrl(url)) return
+        main.post { activity.get()?.openExternal(url) }
     }
-
-    @JavascriptInterface
-    fun version(): String = "0.1.0"
-
-    @Suppress("unused")
-    private fun context(): Context = activity
 }
