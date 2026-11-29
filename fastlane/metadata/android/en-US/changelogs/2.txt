@@ -1,0 +1,1 @@
+Original icon and in-app artwork; no Stremio marks. Torrentio is offered once and installed only if you choose it. Player settings show only what the native player uses; double tap to seek 10 seconds. Help lists source links, network behaviour and all license texts.

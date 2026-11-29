@@ -10,10 +10,10 @@ RepoType: git
 Repo: https://github.com/VeigaPunk/stremapk.git
 
 Builds:
-  - versionName: 0.1.0
-    versionCode: 1
+  - versionName: 0.2.0
+    versionCode: 2
     disable: Private source; licensing, assets and source-built WASM not cleared
-    commit: 5c17fe365295ecea9c57966f244f599c459bcf46
+    commit: v0.2.0
     subdir: android/app
     gradle:
       - yes
@@ -35,5 +35,5 @@ AntiFeatures:
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.1.0
-CurrentVersionCode: 1
+CurrentVersion: 0.2.0
+CurrentVersionCode: 2
