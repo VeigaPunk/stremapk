@@ -123,6 +123,13 @@ html {
     border: @hairline;
 });
 
+// Upstream dims Uninstall to 0.3; on OLED that is unreadable. Keep it quiet
+// but legible.
+.module(uninstall-button-container, {
+    opacity: 0.7 !important;
+    outline-color: var(--hairline-color) !important;
+});
+
 ::placeholder {
     color: rgba(231, 239, 249, 0.5);
     opacity: 1;

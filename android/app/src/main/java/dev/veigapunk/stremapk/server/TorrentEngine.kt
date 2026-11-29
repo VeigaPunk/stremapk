@@ -118,8 +118,11 @@ internal class TorrentEngine(private val root: File) : Closeable {
                     (path.includes.isNotEmpty() && !matchesFilename(files.filePath(i), path.includes))) -1L
                 else files.fileSize(i)
             }
-            val file = File(entry.dir, files.filePath(index)).canonicalFile
-            if (!file.toPath().startsWith(entry.dir.toPath()) || file == entry.dir) throw HttpFailure(404, "Unsafe file path")
+            // Android exposes cacheDir through /data/user/0, which canonicalizes to
+            // /data/data; compare against the canonical save directory, not the raw path.
+            val saveDir = entry.dir.canonicalFile
+            val file = File(saveDir, files.filePath(index)).canonicalFile
+            if (!file.toPath().startsWith(saveDir.toPath()) || file == saveDir) throw HttpFailure(404, "Unsafe file path")
             val size = files.fileSize(index)
             val bytes = byteRange(rangeHeader, size)
             val mime = mediaType(file.name)
