@@ -12,11 +12,17 @@ val keystoreProperties = Properties().apply {
         file.inputStream().use(::load)
     }
 }
-val hasReleaseKeystore: Boolean = keystoreProperties.getProperty("storeFile") != null
+val unsignedRelease = providers.gradleProperty("unsignedRelease").orNull == "true"
+val hasReleaseKeystore = !unsignedRelease && keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "dev.veigapunk.stremapk"
     compileSdk = 36
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 
     defaultConfig {
         applicationId = "dev.veigapunk.stremapk"
@@ -45,10 +51,10 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                unsignedRelease -> null
+                hasReleaseKeystore -> signingConfigs.getByName("release")
+                else -> signingConfigs.getByName("debug")
             }
         }
     }

@@ -7,11 +7,13 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 curl -fsSL "$URL" -o "$TMP/JetBrainsMono.zip"
+unzip -q -j "$TMP/JetBrainsMono.zip" 'JetBrainsMonoNLNerdFontMono-Regular.ttf' \
+    'JetBrainsMonoNLNerdFontMono-Bold.ttf' -d "$TMP"
+(cd "$TMP" && sha256sum --check "$ROOT/scripts/fonts.sha256")
 mkdir -p "$ROOT/web/overlay/assets/fonts" "$ROOT/android/app/src/main/res/font"
-unzip -q -j "$TMP/JetBrainsMono.zip" 'JetBrainsMonoNLNerdFontMono-Regular.ttf' -d "$ROOT/web/overlay/assets/fonts"
-unzip -q -j "$TMP/JetBrainsMono.zip" 'JetBrainsMonoNLNerdFontMono-Bold.ttf' -d "$ROOT/web/overlay/assets/fonts"
-cp "$ROOT/web/overlay/assets/fonts/JetBrainsMonoNLNerdFontMono-Regular.ttf" \
-   "$ROOT/android/app/src/main/res/font/jetbrains_mono_nl_regular.ttf"
-cp "$ROOT/web/overlay/assets/fonts/JetBrainsMonoNLNerdFontMono-Bold.ttf" \
-   "$ROOT/android/app/src/main/res/font/jetbrains_mono_nl_bold.ttf"
+for weight in Regular Bold; do
+  face="JetBrainsMonoNLNerdFontMono-$weight.ttf"
+  cp "$TMP/$face" "$ROOT/web/overlay/assets/fonts/$face"
+  cp "$TMP/$face" "$ROOT/android/app/src/main/res/font/jetbrains_mono_nl_${weight,,}.ttf"
+done
 echo "Fonts: $ROOT/web/overlay/assets/fonts and android/app/src/main/res/font"

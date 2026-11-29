@@ -37,6 +37,7 @@ so the web `/player` route is replaced by a bridge that launches
 
 ## Licensing
 
-`stremio-web` is GPL-2.0. The WebView shell, bridge, server and player are a
-combined work with it and are therefore GPL-2.0. Source for the exact release is
-this repository plus the pinned upstream commit recorded in `NOTICE.md`.
+Treat the bundled UI, bridge and native player/server as a combined work for
+release purposes. The Web UI pin alone is not complete corresponding source.
+See the [owner-only release gate](licensing.md) for the license conflict and
+required Android, Web, WASM/JNI, interface and build/installation sources.

@@ -1,0 +1,39 @@
+Categories:
+  - Multimedia
+License: GPL-2.0-only
+SourceCode: https://github.com/VeigaPunk/stremapk
+IssueTracker: https://github.com/VeigaPunk/stremapk/issues
+
+AutoName: Stremapk
+
+RepoType: git
+Repo: https://github.com/VeigaPunk/stremapk.git
+
+Builds:
+  - versionName: 0.1.0
+    versionCode: 1
+    disable: Private source; licensing, assets and source-built WASM not cleared
+    commit: 267b6ab004f301fece3b802c6a496d552f8e6599
+    subdir: android/app
+    gradle:
+      - yes
+    srclibs:
+      - StremioWeb@9f0c1362a2f642edeb95115488811a18470b8fb1
+    prebuild:
+      - websrc=$(realpath $$StremioWeb$$)
+      - cd ../..
+      - PNPM_OFFLINE=1 scripts/fetch-web.sh "$websrc" 9f0c1362a2f642edeb95115488811a18470b8fb1
+      - scripts/build-web.sh
+    gradleprops:
+      - unsignedRelease=true
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: Account and library sync use Stremio's hosted service.
+  Tracking:
+    en-US: The upstream core reports authenticated usage and remote configuration interactions.
+
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: 0.1.0
+CurrentVersionCode: 1
