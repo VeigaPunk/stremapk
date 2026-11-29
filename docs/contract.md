@@ -47,13 +47,15 @@ interface StremioNative {
   "infoHash": "…",
   "fileIdx": 0,
   "trackers": ["udp://…"],
-  "subtitles": [{"url": "https://…", "lang": "eng", "label": "English"}]
+  "subtitles": [{"url": "https://…", "lang": "eng", "label": "English", "mimeType": "application/x-subrip"}]
 }
 ```
 
-Torrent `url` must be built by the web layer from `infoHash`/`fileIdx` and the
-server base `http://127.0.0.1:11470/`; direct streams use `stream.url` unchanged.
-The native player never contacts addons.
+When the core player model is ready, `player.stream.content.url` is already the
+local streaming URL (for torrents) and is the preferred `url` value; direct
+streams use `stream.url` unchanged. `player.subtitles` is a flat array of
+`{lang, url, id, origin}` when ready. Start position is milliseconds. The native
+player never contacts addons.
 
 ## 3. Native -> web progress
 
@@ -61,12 +63,14 @@ After `PlayerActivity` starts, it calls into the same WebView:
 
 ```js
 window.core.dispatch({ action: 'Player', args: { action: 'TimeChanged',
-  args: { time: 123, duration: 4567, device: 'android' } } }, 'player');
+  args: { time: 123000, duration: 4567000, device: 'android' } } }, 'player');
 ```
 
-On end: `{action:'Player', args:{action:'Ended'}}`. On pause:
-`PausedChanged` with `{paused: true|false}`. The player route must remain mounted
-while the native screen is open.
+`time` and `duration` are **milliseconds**, matching
+`player.libraryItem.state.timeOffset` and the upstream video state. On end:
+`{action:'Player', args:{action:'Ended'}}`. On pause: `PausedChanged` with
+`{paused: true|false}`. The player route must remain mounted while the native
+screen is open.
 
 ## 4. Web overlay (web/overlay/)
 
