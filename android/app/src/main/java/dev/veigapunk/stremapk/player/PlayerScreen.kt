@@ -270,7 +270,10 @@ private fun Controls(
                 },
                 size = 72.dp,
                 iconSize = 44.dp,
-                modifier = Modifier.align(Alignment.Center),
+                // A dark disc keeps the glyph readable over bright frames and title cards.
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color.Black.copy(alpha = 0.38f), CircleShape),
                 onClick = {
                     vm.togglePlay()
                     onInteraction()
