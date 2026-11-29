@@ -2,7 +2,7 @@ Stremapk is independent and unofficial; it is not affiliated with, sponsored by 
 
 Stremio Web pin: 9f0c1362a2f642edeb95115488811a18470b8fb1 (GPL version 2).
 Web core: @stremio/stremio-core-web 0.67.3, upstream gitHead 9d3dee7f58f5a8931039d220a27c4590769231c8 (MIT and licenses of included crates).
-Android: Media3 1.8.0, AndroidX/Compose/Kotlin and other Apache-2.0 dependencies. libtorrent4j 2.1.0-35 (MIT) includes libtorrent (BSD) and native components under additional terms.
+Android: Media3 1.8.0, AndroidX/Compose/Kotlin and other Apache-2.0 dependencies. libtorrent4j 2.1.0-39 (MIT) includes libtorrent (BSD and additional notices), OpenSSL 3.5.5 and other native components under their respective terms.
 Fonts: JetBrains Mono NL Nerd Font Mono 3.5.1 (OFL + glyph credits), Plus Jakarta Sans, Twemoji country flags and Roboto. Subtitle preview: resized frame from Big Buck Bunny (2008), Blender Foundation, CC BY 3.0.
 
 See README.txt in this directory for full notices. Torrentio's server code and media are not bundled. Distribution of the combined APK has not been cleared; see docs/licensing.md in the source repository. The SPDX declaration for our source is GPL-2.0-only.
