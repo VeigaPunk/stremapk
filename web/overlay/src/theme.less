@@ -1,0 +1,221 @@
+// Copyright (C) 2026 Stremapk contributors
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// Stremapk theme layer for the Stremio/stremio-web bundle (GPL-2.0).
+// OLED black surfaces, cold-white text, Stremio accents, hairline edges and
+// JetBrains Mono Nerd Font Mono NL. Imported last from src/App/styles.less.
+//
+// Component classes are CSS-module hashed (`[local]-[hash:base64:5]`), so this
+// layer targets them by their stable `[local]-` prefix. `!important` is used
+// only where a component stylesheet is emitted after this one.
+
+@import (reference) '~stremio/common/screen-sizes.less';
+
+@font-stack: 'JetBrainsMonoNL Nerd Font Mono', 'TwemojiFlags', monospace;
+@hairline: 1px solid var(--hairline-color);
+
+@font-face {
+    font-family: 'JetBrainsMonoNL Nerd Font Mono';
+    src: url('/assets/fonts/JetBrainsMonoNLNerdFontMono-Regular.ttf') format('truetype');
+    font-weight: 100 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'JetBrainsMonoNL Nerd Font Mono';
+    src: url('/assets/fonts/JetBrainsMonoNLNerdFontMono-Bold.ttf') format('truetype');
+    font-weight: 600 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+// Matches a CSS-module class by its unhashed local name.
+.module(@name, @rules) {
+    [class^="@{name}-"], [class*=" @{name}-"] {
+        @rules();
+    }
+}
+
+:root {
+    --primary-background-color: #000;
+    --secondary-background-color: #000;
+    --modal-background-color: #05070A;
+    --primary-foreground-color: rgba(231, 239, 249, 0.92);
+    --secondary-foreground-color: #05070A;
+    --primary-accent-color: rgb(123, 91, 245);
+    --overlay-color: rgba(231, 239, 249, 0.04);
+    --outer-glow: none;
+    --border-radius: 0.35rem;
+    --hairline-color: rgba(231, 239, 249, 0.1);
+    --horizontal-nav-bar-size: 4.25rem;
+    --vertical-nav-bar-size: 5rem;
+    --color-placeholder-background: rgba(231, 239, 249, 0.04);
+}
+
+html {
+    font-family: @font-stack;
+    font-variant-ligatures: none;
+    background-color: #000;
+
+    body {
+        background: #000;
+    }
+}
+
+// Glass off: no blur behind any surface.
+* {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+// Floating surfaces: flat OLED panel with a hairline edge instead of a glow.
+.module(modal-dialog-container, {
+    border: @hairline;
+    box-shadow: none !important;
+});
+
+.module(menu-container, {
+    border: @hairline;
+    box-shadow: none !important;
+});
+
+.module(portal-menu, {
+    border: @hairline;
+    box-shadow: none !important;
+});
+
+.module(context-menu, {
+    box-shadow: none !important;
+});
+
+.module(dropdown, {
+    box-shadow: none !important;
+});
+
+.module(warning-container, {
+    box-shadow: none !important;
+});
+
+.module(tooltip-container, {
+    border: @hairline;
+});
+
+// Bottom sheet / dialog scrims: solid dim instead of tinted glass.
+.module(modal-container, {
+    background-color: rgba(0, 0, 0, 0.8) !important;
+});
+
+// Inputs: a visible field on black, cold-white text, comfortable touch height.
+.module(credentials-text-input, {
+    min-height: 3.5rem;
+    color: var(--primary-foreground-color);
+    background: rgba(231, 239, 249, 0.06) !important;
+    border: 1px solid rgba(231, 239, 249, 0.22) !important;
+
+    &:focus {
+        border-color: var(--primary-accent-color) !important;
+        outline: none !important;
+    }
+});
+
+.module(search-bar-container, {
+    border: @hairline;
+});
+
+::placeholder {
+    color: rgba(231, 239, 249, 0.5);
+    opacity: 1;
+}
+
+// Intro: plain OLED backdrop, no decorative gradient art.
+.module(intro-container, {
+    .module(background-container, {
+        background-image: none !important;
+        background-color: #000 !important;
+    });
+});
+
+// Touch: no hover-only decorations (they stick after a tap).
+@media (hover: none) {
+    .module(play-icon-layer, {
+        display: none !important;
+    });
+
+    .module(poster-image-layer, {
+        transform: none !important;
+    });
+}
+
+// Nav chrome: tighter bars, labels stay readable, targets stay >= 44px.
+.module(nav-tab-button, {
+    min-height: 3.25rem !important;
+});
+
+.module(nav-tab-button-container, {
+    border-radius: var(--border-radius);
+});
+
+@media only screen and (max-width: @minimum) {
+    :root {
+        --horizontal-nav-bar-size: 3.75rem;
+        --vertical-nav-bar-size: 4.25rem;
+        --bottom-overlay-size: 4.25rem;
+    }
+
+    // Bottom tab bar on phones: a hairline separator over pure black.
+    .module(vertical-nav-bar-container, {
+        padding: 0 0.25rem !important;
+        border-top: @hairline;
+        background-color: #000;
+    });
+
+    // Tabs share the bar width so monospace labels fit without truncation.
+    .module(nav-tab-button, {
+        flex: 1 1 0 !important;
+        min-width: 3.25rem;
+        width: auto !important;
+        height: calc(var(--vertical-nav-bar-size) - 0.5rem) !important;
+    });
+
+    .module(nav-tab-button-container, {
+        .module(icon, {
+            width: 1.75rem;
+            height: 1.75rem;
+            margin-bottom: 0.25rem;
+        });
+
+        .module(label, {
+            padding: 0 0.125rem !important;
+            font-size: 0.75rem !important;
+            letter-spacing: -0.02em !important;
+        });
+    });
+
+    // Streaming-server warning: readable statement above compact actions.
+    .module(warning-container, {
+        gap: 0.75rem;
+        height: auto !important;
+
+        .module(warning-statement, {
+            flex: none !important;
+            max-height: none !important;
+            font-size: 1rem !important;
+        });
+
+        .module(action, {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0.5rem 0.75rem !important;
+            white-space: nowrap;
+            word-break: keep-all;
+
+            .module(label, {
+                font-size: 1rem !important;
+                word-break: keep-all;
+            });
+        });
+    });
+}
