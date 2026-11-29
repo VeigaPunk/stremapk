@@ -1,6 +1,6 @@
 # Source, binary licensing and corresponding source
 
-The public port source and the app's SPDX declaration are **GPL-2.0-only**. Anyone may build, modify and run a copy: [GPLv2 §0](../LICENSE) says “The act of running the Program is not restricted”; the [FSF FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic) distinguishes private modification from distribution. The project releases a signed APK and matching source archive. The runtime code inputs identified in the inventories have FLOSS grants. Third-party licenses and notices remain in force; see [NOTICE](NOTICE.md). Individual FLOSS licenses do not automatically make the combined binary GPLv2-compatible. This is an engineering record, not legal advice.
+The port source and the app's SPDX declaration are **GPL-2.0-only**. Anyone may build, modify and run a copy: [GPLv2 §0](../LICENSE) says “The act of running the Program is not restricted”; the [FSF FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic) distinguishes private modification from distribution. The project releases a signed APK and matching source archive. The runtime code inputs identified in the inventories have FLOSS grants. Third-party licenses and notices remain in force; see [NOTICE](NOTICE.md). Individual FLOSS licenses do not automatically make the combined binary GPLv2-compatible. This is an engineering record, not legal advice.
 
 ## Why version 2, not “or later”
 
@@ -16,7 +16,7 @@ The [pinned Web README, License](https://github.com/Stremio/stremio-web/blob/9f0
 
 ## Project decision and limits
 
-By owner decision this project follows F-Droid packaging practice: a single app license declaration, separate component grants and notices, public source, a from-source application build, disclosed anti-features, and a signed APK with its source archive. The examples above establish packaging practice, **not** a license grant. OpenVPN has an express exception that Stremapk does not. Neither F-Droid nor a Maven repository can grant copyright permission on behalf of the holders. No later-version election or linking exception has been established here. Neither main-repo approval nor legal clearance of this combination is claimed.
+By owner decision, the signed 0.2.1 APK, matching source archive and SHA256SUMS.txt are attached to a GitHub release in the private VeigaPunk/stremapk repository for installation on the owner’s own devices. The owner is the only repository reader. F-Droid is the reference for build wiring, notices and anti-feature disclosure; this release is neither public nor an F-Droid submission. The examples above establish packaging practice, **not** a license grant. OpenVPN has an express exception that Stremapk does not. Neither F-Droid nor a Maven repository can grant copyright permission on behalf of the holders. No later-version election or linking exception has been established here. Neither main-repo approval nor legal clearance of this combination is claimed.
 
 Resolving the compatibility question would require a covering grant, replacement of incompatible code on both the native and web sides, or an independently written compatible front end. The source archive, notices and signatures do not resolve that question.
 

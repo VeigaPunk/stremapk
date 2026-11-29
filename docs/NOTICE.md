@@ -1,6 +1,6 @@
 # Third-party notices
 
-Stremapk is an unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio. Stremio Web © 2017–2026 Smart Code OOD; port modifications by Stremapk contributors. The port source and application license declaration are `GPL-2.0-only`; third-party grants and notices remain in force. [Release downloads](https://github.com/VeigaPunk/stremapk-android/releases) · [Combined-binary licensing record](licensing.md) · [Brand attribution](branding.md).
+Stremapk is an unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio. Stremio Web © 2017–2026 Smart Code OOD; port modifications by Stremapk contributors. The port source and application license declaration are `GPL-2.0-only`; third-party grants and notices remain in force. [Release downloads](https://github.com/VeigaPunk/stremapk/releases) · [Combined-binary licensing record](licensing.md) · [Brand attribution](branding.md).
 
 | Component | Pinned evidence | Notices shipped in `assets/licenses/` |
 |---|---|---|

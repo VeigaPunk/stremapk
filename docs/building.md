@@ -2,7 +2,7 @@
 
 ## Start with a release or a clean clone
 
-Download `Stremapk-0.2.1-source.tar.gz` and `SHA256SUMS.txt` from the same [release](https://github.com/VeigaPunk/stremapk-android/releases/latest). Verify the source archive's checksum before extracting:
+While signed in as the repository owner, download `Stremapk-0.2.1-source.tar.gz` and `SHA256SUMS.txt` from the same [release](https://github.com/VeigaPunk/stremapk/releases/latest). Verify the source archive's checksum before extracting:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS.txt
@@ -10,7 +10,7 @@ tar -xzf Stremapk-0.2.1-source.tar.gz
 cd Stremapk-0.2.1
 ```
 
-Alternatively, clone the public revision: `git clone --branch v0.2.1 https://github.com/VeigaPunk/stremapk-android.git && cd stremapk-android`.
+Alternatively, clone the private release tag using an authenticated Git client: `git clone --branch v0.2.1 https://github.com/VeigaPunk/stremapk.git && cd stremapk`.
 
 Use a Linux/Unix build environment with Bash, Git, GNU coreutils/tar, gzip, rsync, Python 3.12+, OpenJDK 21 and Android SDK platform 36 and Build Tools 35.0.0/36.0.0. Put Node 24.21.0, npm (tested: 11.19.0), pnpm 11.8.0, wasm-pack 0.15.0 and `wasm-opt` (Binaryen 130) on `PATH`. Install Rust 1.95.0 including `wasm32-unknown-unknown` (e.g. `rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown`). The locked wasm-bindgen crate/CLI is 0.2.121; wasm-pack can acquire the matching CLI. The Gradle wrapper selects 8.13. Upstream core CI used wasm-pack 0.14.0; this project uses 0.15.0.
 
@@ -37,4 +37,4 @@ The first build needs verified dependencies: pnpm/npm (including GitHub tarballs
 
 From a checkout of the release tag, run `scripts/make-source-archive.sh v0.2.1`. It writes `dist/Stremapk-0.2.1-source.tar.gz`; it uses the committed tree, not uncommitted changes. It adds `SOURCE_REVISION`, the pinned Web and core sources (also used by the archive build path), and a [checksum-locked dependency source collection](../scripts/source-inputs.tsv). It excludes `.git`, dependency install directories, prior APKs, local config and signing material. [License and source-coverage details](licensing.md#source-archive-and-obligations).
 
-For the public release, use the project's release signing configuration, verify the **signed** local APK with `apksigner verify --print-certs`, copy it as `dist/Stremapk-0.2.1-universal.apk`, and in `dist/` run `sha256sum Stremapk-0.2.1-universal.apk Stremapk-0.2.1-source.tar.gz > SHA256SUMS.txt`. Publish those three files together. The checksums identify the artifacts; the signing key and its passwords never belong in the repository or archive.
+For the private release, use the project's release signing configuration, verify the **signed** local APK with `apksigner verify --print-certs`, copy it as `dist/Stremapk-0.2.1-universal.apk`, and in `dist/` run `sha256sum Stremapk-0.2.1-universal.apk Stremapk-0.2.1-source.tar.gz > SHA256SUMS.txt`. Attach only those three files to the release in the private repository, and verify them against the downloaded copies. The checksums identify the artifacts; the signing key and its passwords never belong in the repository or archive.

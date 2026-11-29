@@ -2,7 +2,7 @@
 
 **Tracking.** Stremio’s unmodified core can send activity without a separate opt-in. Signed-in usage events can be linked to your account and installation. Guest mode disables that event stream, not all reporting. There is no telemetry switch in this version.
 
-**NonFreeNet.** Sign-in and library synchronization use Stremio’s hosted account service. The client is open source; a free, interchangeable implementation of that hosted service has not been verified. These are [F-Droid anti-feature definitions](https://f-droid.org/docs/Anti-Features/), not statements that the app includes a proprietary tracking SDK.
+**NonFreeNet.** Sign-in and library synchronization use Stremio’s hosted account service. The client source is licensed under GPL-2.0-only; a free, interchangeable implementation of that hosted service has not been verified. These are [F-Droid anti-feature definitions](https://f-droid.org/docs/Anti-Features/), not statements that the app includes a proprietary tracking SDK.
 
 **Addons.** Each provider receives the requests you make through that addon. Installing optional Torrentio contacts `torrentio.strem.fun` and may sync the choice to your Stremio account. Nothing is installed merely by displaying the offer. Peers, trackers and DHT participants are separate from both the account provider and addon services.
 

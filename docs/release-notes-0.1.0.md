@@ -1,6 +1,6 @@
 # Stremapk 0.1.0 — private test build
 
-**Historical private test build.** These notes describe 0.1.0, not the public 0.2.1 release.
+**Historical private test build.** These notes describe 0.1.0, not the 0.2.1 release.
 
 ## What this is
 
@@ -57,4 +57,4 @@ auto-installed once from its public manifest.
 
 ## Availability
 
-This test build was not a public release. See the [current releases](https://github.com/VeigaPunk/stremapk-android/releases) and [license and source record](licensing.md).
+This test build was not a public release. See the [current releases](https://github.com/VeigaPunk/stremapk/releases) and [license and source record](licensing.md).

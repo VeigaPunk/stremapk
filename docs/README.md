@@ -8,7 +8,7 @@
 - [Architecture](architecture.md) — how the WebView, player and torrent server fit together.
 - [Integration contract](contract.md) — HTTP routes and the Web/native bridge.
 - [F-Droid assessment](fdroid.md) — reference recipe, declared anti-features and inclusion limits.
-- [0.2.1 release notes](release-notes-0.2.1.md) — public release files, changes and limitations.
+- [0.2.1 release notes](release-notes-0.2.1.md) — private release files, changes and limitations.
 - [0.2.0 release notes](release-notes-0.2.0.md) — historical test build and test coverage.
 - [0.1.0 release notes](release-notes-0.1.0.md) — historical prototype and limitations.
 - [0.2.0 technical review](review-0.2.0.md) — source and APK measurements behind the earlier review.

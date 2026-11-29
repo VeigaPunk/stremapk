@@ -2,7 +2,7 @@
 
 **This is an unofficial Android port of Stremio Web. Stremapk is not affiliated with, sponsored by or endorsed by Stremio.** For the official Android apps, see <https://www.stremio.com/downloads>.
 
-Historical release record: 0.2.0 was built for private testing. [Technical review](review-0.2.0.md) · [Current releases](https://github.com/VeigaPunk/stremapk-android/releases).
+Historical release record: 0.2.0 was built for private testing. [Technical review](review-0.2.0.md) · [Current releases](https://github.com/VeigaPunk/stremapk/releases).
 
 ## Before installing
 
