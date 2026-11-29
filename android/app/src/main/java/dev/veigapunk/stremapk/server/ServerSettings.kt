@@ -1,5 +1,6 @@
 package dev.veigapunk.stremapk.server
 
+import dev.veigapunk.stremapk.BuildConfig
 import org.json.JSONObject
 import java.io.File
 
@@ -27,7 +28,7 @@ internal data class ServerSettings(
         .put(
             "values",
             JSONObject()
-                .put("serverVersion", SERVER_VERSION)
+                .put("serverVersion", BuildConfig.VERSION_NAME)
                 .put("appPath", appPath.absolutePath)
                 .put("cacheRoot", cacheRoot.absolutePath)
                 .put("cacheSize", cacheSize ?: JSONObject.NULL)
@@ -73,7 +74,6 @@ internal data class ServerSettings(
     }
 
     companion object {
-        const val SERVER_VERSION = "0.2.0"
         const val DEFAULT_CACHE_BYTES = 2L * 1024 * 1024 * 1024
 
         /** Settings saved by an earlier run, or the defaults when absent or unreadable. */

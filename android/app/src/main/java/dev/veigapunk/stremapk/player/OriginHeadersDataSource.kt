@@ -2,6 +2,7 @@ package dev.veigapunk.stremapk.player
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -155,7 +156,7 @@ internal class OriginHeadersDataSource private constructor(
     }
 
     override fun getUri(): Uri? =
-        connection?.url?.let { Uri.parse(it.toString()) } ?: dataSpec?.uri
+        connection?.url?.let { it.toString().toUri() } ?: dataSpec?.uri
 
     override fun getResponseCode(): Int = if (connection == null || responseCode <= 0) -1 else responseCode
 

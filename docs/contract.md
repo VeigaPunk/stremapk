@@ -19,11 +19,19 @@ Startup API: `StreamingServer.start(context)` initiates the server and
 `Dispatchers.IO`, never the main thread) returns true only once the socket is
 bound and `/settings` can be served. The shell must await readiness before
 loading the web bundle, otherwise the core caches a failed streaming-server
-state for the whole session.
+state for the whole session. The server's BitTorrent session (DHT on; UPnP,
+NAT-PMP and local discovery off) starts with the server, so the DHT is warm
+before the first torrent is picked; a torrent is paused about 15 seconds after
+its last request.
+
+Links: `stremio://` intents from other apps go to `ui.DeepLinkActivity`, which
+forwards them to the running `MainActivity` (`launchMode="singleTop"`) and
+finishes; a link closes an open player. The launcher icon resumes the app's task
+as it was, player included.
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion`, `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
+| GET | `/settings` | `{baseUrl, values, options}`; `baseUrl` is `http://127.0.0.1:11470/`; `values` includes `serverVersion` (the app's version name), `appPath`, `cacheRoot`, `cacheSize`, `btMaxConnections`, `btHandshakeTimeout`, `btRequestTimeout`, `btDownloadSpeedSoftLimit`, `btDownloadSpeedHardLimit`, `btMinPeersForStable`, `remoteHttps`, `transcodeProfile`, `proxyStreamsEnabled` |
 | POST | `/settings` | JSON body up to 16 KiB, `{success: true}`. `cacheSize` (disk budget for idle torrent data; `null` is unlimited, `0` deletes after idle) and `btMaxConnections` take effect; the other profile numbers are stored and echoed. A rejected update makes the core mark the server offline for the session, so this route must not fail on valid input. |
 | GET | `/network-info` | `{availableInterfaces: []}`. Empty on purpose: the server is loopback-only, and listing `127.0.0.1` would let a signed-in user pick it as a remote HTTPS endpoint. |
 | GET | `/device-info` | `{availableHardwareAccelerations: []}` |
@@ -133,11 +141,15 @@ screen is open.
   only; the remote HTTPS endpoint, remote URL, caching drive and transcoding
   profile rows and their search entries are removed, because this server is
   loopback-only and has no transcoder.
-- Offer Torrentio once per account on the Board (`src/App/TorrentioPrompt.js`),
-  unless an addon with a transport URL on `torrentio.strem.fun` or id
-  `com.stremio.torrentio.addon` is present. No request to that host and no
-  `InstallAddon` dispatch happens before the user taps Install; declining is
-  remembered per account.
+- Install Torrentio automatically once per account (`src/App/AutoInstallTorrentio.js`,
+  mounted in `src/App/App.js`) after the core profile is ready, by fetching
+  `https://torrentio.strem.fun/manifest.json` and dispatching `InstallAddon`.
+  It is skipped when an addon with a transport URL on `torrentio.strem.fun` or id
+  `com.stremio.torrentio.addon` is present. Once Torrentio has been seen installed
+  for an account (`localStorage` `stremapk.torrentio.seen.<account>`), a later
+  uninstall is respected; a choice recorded by the 0.2.0 prompt
+  (`stremapk.torrentio.choice.<account>`, install or decline) counts the same.
+  Failures are only logged; at most two attempts are made per account per app run.
 - Theme is appended via `src/App/styles.less` or an imported `theme.less`; font
   files live in `src/assets/fonts/` and the APK web assets.
 - Do not change core logic, addon protocol, or the bridge contract.
