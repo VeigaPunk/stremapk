@@ -1,114 +1,267 @@
 package dev.veigapunk.stremapk.ui
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import dev.veigapunk.stremapk.BuildConfig
 import dev.veigapunk.stremapk.bridge.NativeBridge
+import dev.veigapunk.stremapk.bridge.WebChannel
+import dev.veigapunk.stremapk.player.PlayerActivity
+import dev.veigapunk.stremapk.server.StreamingServer
 import dev.veigapunk.stremapk.web.WebAssetPathHandler
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var webView: WebView
-    private lateinit var assetLoader: WebViewAssetLoader
+    private lateinit var container: FrameLayout
+    private var webView: WebView? = null
+    private var boot by mutableStateOf(BootState.Starting)
+    private var webLoaded = false
+    private var pendingHash: String? = null
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(Color.BLACK),
+        )
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
 
-        assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/", WebAssetPathHandler(this))
-            .build()
-
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                allowFileAccess = false
-                allowContentAccess = false
-                javaScriptCanOpenWindowsAutomatically = true
-                setSupportMultipleWindows(false)
-                userAgentString = "$userAgentString Stremapk/${BuildConfig.VERSION_NAME}"
-            }
-            addJavascriptInterface(NativeBridge(this@MainActivity), "StremioNative")
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
-
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): Boolean {
-                    val url = request.url
-                    if (url.host == "appassets.androidplatform.net") return false
-                    runCatching {
-                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url))
-                    }
-                    return true
-                }
-            }
-            webChromeClient = WebChromeClient()
-            if (BuildConfig.DEBUG) {
-                WebView.setWebContentsDebuggingEnabled(true)
-            }
-            val hasWeb = runCatching { assets.open("web/index.html").close() }.isSuccess
-            loadUrl(
-                if (hasWeb) "https://appassets.androidplatform.net/index.html"
-                else "file:///android_asset/placeholder.html",
+        container = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // Edge-to-edge window, content kept clear of bars, cutouts and the IME;
+        // the black container fills the area behind them.
+        ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
         }
-        setContentView(webView)
+        setContentView(container)
+        createWebView()
+        container.addView(
+            ComposeView(this).apply {
+                setContent {
+                    if (boot != BootState.Ready) {
+                        BootScreen(boot, onRetry = ::retryBoot, onContinue = ::loadWeb)
+                    }
+                }
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        pendingHash = DeepLinks.toHash(intent?.dataString)
+        startBoot()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
+                val view = webView
+                if (view != null && view.canGoBack()) view.goBack() else finish()
             }
         })
     }
 
-    fun onPlayRequested(payloadJson: String) {
-        // Shell owner launches PlayerActivity with this payload.
-        webView.evaluateJavascript(
-            "window.dispatchEvent(new CustomEvent('stremapk:play-error',{detail:'player not built'}))",
-            null,
-        )
-    }
-
-    fun onPlayerClosed() {
-        webView.evaluateJavascript(
-            "window.dispatchEvent(new Event('stremapk:player-closed'))",
-            null,
-        )
-    }
-
-    fun evaluate(script: String) {
-        webView.evaluateJavascript(script, null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        DeepLinks.toHash(intent.dataString)?.let(::navigateHash)
     }
 
     override fun onDestroy() {
-        webView.destroy()
+        destroyWebView()
         super.onDestroy()
+    }
+
+    /** Called by [NativeBridge.play] on the main thread with an already validated payload. */
+    fun launchPlayer(payloadJson: String) {
+        try {
+            startActivity(PlayerActivity.intent(this, payloadJson))
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "PlayerActivity launch failed", e)
+            WebChannel.playError("Could not open the player: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    fun closePlayer() {
+        PlayerActivity.closeFromWeb()
+    }
+
+    fun openExternal(url: String) {
+        openExternal(Uri.parse(url))
+    }
+
+    /** stremio-core caches the first streaming-server handshake, so wait for `/settings`. */
+    private fun startBoot() {
+        if (!WebAssetPathHandler.hasBundle(this)) {
+            loadWeb()
+            return
+        }
+        boot = BootState.Starting
+        lifecycleScope.launch {
+            if (ServerProbe.awaitSettings(SERVER_TIMEOUT_MS)) loadWeb() else boot = BootState.Failed
+        }
+    }
+
+    private fun retryBoot() {
+        StreamingServer.start(applicationContext)
+        startBoot()
+    }
+
+    private fun loadWeb() {
+        boot = BootState.Ready
+        if (webLoaded) return
+        webLoaded = true
+        webView?.loadUrl("${WebAssetPathHandler.ORIGIN}/${pendingHash.orEmpty()}")
+        pendingHash = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView() {
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/", WebAssetPathHandler(this))
+            .build()
+
+        val view = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = false
+                allowContentAccess = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                userAgentString = mobileUserAgent(userAgentString)
+            }
+            addJavascriptInterface(NativeBridge(this@MainActivity), "StremioNative")
+            webViewClient = ShellClient(assetLoader)
+            webChromeClient = if (BuildConfig.DEBUG) ConsoleLogger() else WebChromeClient()
+        }
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        container.addView(
+            view,
+            0,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        webView = view
+        WebChannel.attach(view)
+    }
+
+    private fun destroyWebView() {
+        val view = webView ?: return
+        webView = null
+        WebChannel.detach(view)
+        container.removeView(view)
+        view.destroy()
+    }
+
+    private fun navigateHash(hash: String) {
+        if (!WebAssetPathHandler.hasBundle(this)) return
+        if (!webLoaded) {
+            pendingHash = hash
+            return
+        }
+        val script = "location.hash=${JSONObject.quote(hash.removePrefix("#"))};"
+        webView?.evaluateJavascript(script, null)
+    }
+
+    private fun openExternal(uri: Uri) {
+        val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No activity for $uri")
+        }
+    }
+
+    private inner class ShellClient(
+        private val assetLoader: WebViewAssetLoader,
+    ) : WebViewClient() {
+
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest,
+        ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame) return false
+            val url = request.url
+            if (url.scheme == "https" && url.host == ASSET_HOST) return false
+            val hash = DeepLinks.toHash(url.toString())
+            if (hash != null) navigateHash(hash) else openExternal(url)
+            return true
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.e(TAG, "WebView renderer gone (crash=${detail.didCrash()}); reloading shell")
+            if (view === webView) {
+                destroyWebView()
+                createWebView()
+                if (webLoaded) webView?.loadUrl("${WebAssetPathHandler.ORIGIN}/")
+            }
+            return true
+        }
+    }
+
+    private class ConsoleLogger : WebChromeClient() {
+        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+            val line = "${message.message()} (${message.sourceId()}:${message.lineNumber()})"
+            when (message.messageLevel()) {
+                ConsoleMessage.MessageLevel.ERROR -> Log.e(CONSOLE_TAG, line)
+                ConsoleMessage.MessageLevel.WARNING -> Log.w(CONSOLE_TAG, line)
+                else -> Log.d(CONSOLE_TAG, line)
+            }
+            return true
+        }
+    }
+
+    private companion object {
+        const val TAG = "Stremapk"
+        const val CONSOLE_TAG = "StremapkWeb"
+        const val SERVER_TIMEOUT_MS = 10_000L
+        val ASSET_HOST: String = Uri.parse(WebAssetPathHandler.ORIGIN).host!!
+
+        /**
+         * Standard Chrome Mobile UA (no WebView `wv`/`Version/4.0` markers, always
+         * `Mobile`) so stremio-web keeps its mobile viewport and Bowser sees a phone.
+         */
+        fun mobileUserAgent(webViewUa: String): String {
+            var ua = webViewUa
+                .replace("; wv)", ")")
+                .replace(Regex("""Version/[\d.]+ """), "")
+            if (!ua.contains(" Mobile")) ua = ua.replace(" Safari/", " Mobile Safari/")
+            return "$ua Stremapk/${BuildConfig.VERSION_NAME}"
+        }
     }
 }
