@@ -187,8 +187,9 @@ class StreamDownloadService : Service() {
                     if (total > 0 && freeBytes() < total) {
                         return DownloadState.Failed(payload.url, "Not enough free storage")
                     }
-                    output = openOutput(chosen)
-                    name = chosen
+                    val sink = openOutput(chosen)
+                    output = sink
+                    name = sink.name
                     publishProgress(force = true)
                 }
                 while (true) {
@@ -238,14 +239,14 @@ class StreamDownloadService : Service() {
     private fun complete(payload: PlayerPayload): DownloadState {
         val sink = output ?: return DownloadState.Failed(payload.url, "The download did not start")
         output = null
-        try {
+        val saved = try {
             sink.stream.close()
             sink.commit()
         } catch (e: Exception) {
             runCatching { sink.discard() }
             return DownloadState.Failed(payload.url, e.message ?: "The file could not be written")
         }
-        return DownloadState.Done(payload.url, name ?: payload.title, sink.location)
+        return DownloadState.Done(payload.url, saved, sink.location)
     }
 
     private fun finish(state: DownloadState) {
@@ -299,6 +300,7 @@ class StreamDownloadService : Service() {
             throw e
         }
         return Output(
+            name = name,
             stream = stream,
             location = RELATIVE_PATH,
             commit = {
@@ -308,6 +310,11 @@ class StreamDownloadService : Service() {
                     null,
                     null,
                 )
+                // MediaStore renames a duplicate ("Film (1).mkv") when it publishes the file.
+                runCatching {
+                    contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                }.getOrNull() ?: name
             },
             discard = { contentResolver.delete(uri, null, null) },
         )
@@ -320,9 +327,10 @@ class StreamDownloadService : Service() {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create the download folder")
         val file = uniqueFile(dir, name)
         return Output(
+            name = file.name,
             stream = file.outputStream(),
             location = dir.absolutePath,
-            commit = {},
+            commit = { file.name },
             discard = { file.delete() },
         )
     }
@@ -438,10 +446,12 @@ class StreamDownloadService : Service() {
         return String.format(Locale.US, if (value >= 100) "%.0f %s" else "%.1f %s", value, UNITS[unit])
     }
 
+    /** [commit] publishes the file and returns the name it was saved under. */
     private class Output(
+        val name: String,
         val stream: OutputStream,
         val location: String,
-        val commit: () -> Unit,
+        val commit: () -> String,
         val discard: () -> Unit,
     )
 

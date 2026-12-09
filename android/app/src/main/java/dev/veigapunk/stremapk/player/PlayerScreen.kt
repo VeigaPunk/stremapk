@@ -107,6 +107,13 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
     var scrubbing by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
     var seekHint by remember { mutableStateOf<SeekHint?>(null) }
+    val context = LocalContext.current
+    // Registered here, not in the controls: they hide after a few seconds of playback and
+    // would drop the answer. The download starts whatever the answer; the notification is
+    // only how progress shows while the player is gone.
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.toggleDownload()
+    }
 
     LaunchedEffect(controlsVisible, ui.playWhenReady, ui.buffering, ui.ended, tracksOpen, scrubbing, interaction) {
         if (controlsVisible && ui.playWhenReady && !ui.buffering && !ui.ended && !tracksOpen && !scrubbing) {
@@ -188,6 +195,17 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                 onOpenTracks = { tracksOpen = true },
                 onScrubbing = { scrubbing = it },
                 onInteraction = { interaction++ },
+                onDownload = {
+                    val starts = ui.downloadable && StreamDownload.state.value !is DownloadState.Running
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && starts &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        vm.toggleDownload()
+                    }
+                },
             )
         }
         ui.notice?.let { notice ->
@@ -267,16 +285,11 @@ private fun Controls(
     onOpenTracks: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
     onInteraction: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     val payload = vm.payload
     val download by StreamDownload.state.collectAsState()
     val running = (download as? DownloadState.Running)?.takeIf { it.url == payload?.url }
-    val context = LocalContext.current
-    // The download starts whatever the answer; the notification is only how progress
-    // shows while the player is gone.
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.toggleDownload()
-    }
     var positionMs by remember { mutableLongStateOf(vm.player.currentPosition) }
     var bufferedMs by remember { mutableLongStateOf(vm.player.bufferedPosition) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
@@ -391,15 +404,7 @@ private fun Controls(
                     },
                     onClick = {
                         onInteraction()
-                        val starts = ui.downloadable && download !is DownloadState.Running
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && starts &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
-                            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            vm.toggleDownload()
-                        }
+                        onDownload()
                     },
                 )
                 IconAction(
