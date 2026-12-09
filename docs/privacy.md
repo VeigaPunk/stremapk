@@ -1,6 +1,6 @@
 # Privacy and network behavior
 
-What Stremapk 0.3.0 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
+What Stremapk 0.4.0 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
 
 ## Who the app talks to
 
@@ -12,7 +12,7 @@ What Stremapk 0.3.0 contacts, and when. Stremapk has no servers of its own. Thes
 | Stremio API, `POST /api/seekLog` | Signed in or guest, for some series episodes after seeking | Video hash, item ID, hashed stream name, duration and seek intervals. Source: [player.rs](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/src/models/player.rs#L1628-L1694). |
 | Torrentio, `torrentio.strem.fun` | **First run, without a prompt:** the app downloads `https://torrentio.strem.fun/manifest.json` and installs the addon. After that, whenever you open a title. | The manifest request, then the type and ID of each title you open. When signed in, the installed addon is synced to your Stremio account. Torrentio is a community addon, not part of Stremio or Stremapk. |
 | Other addons | When you browse or open a title | The catalog, search and stream requests you make through that addon. |
-| Stream and subtitle hosts | When you play a stream | The native player requests the stream you picked (with its HLS/DASH segments) and at most one external subtitle at a time, with the User-Agent `Stremapk/<version>`. |
+| Stream and subtitle hosts | When you play a stream | The native player requests the stream you picked (with its HLS/DASH segments) and at most one external subtitle at a time, with the User-Agent `Stremapk/<version>`. The Download button requests the same stream URL again, with the same headers, to save it. |
 | BitTorrent trackers, DHT nodes and peers | The BitTorrent session and its DHT start with the app; trackers and peers of a torrent are contacted while you play it. | Your IP address, and for a torrent you play its info-hash. Pieces may be uploaded to peers, without a rate cap, while the stream is in use and for about 15 seconds after. |
 
 There is no switch for the usage reporting: it is built into Stremio's core, which Stremapk builds unmodified. Guest mode stops `/api/events`, not the other reports. Sentry error reporting in Stremio Web is not initialized because the build sets no DSN.
@@ -27,7 +27,8 @@ The streaming server listens on `127.0.0.1:11470` only. It refuses requests whos
 
 ## On the device
 
-- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE` and `WAKE_LOCK` (player network wake mode). No location, storage, notification or foreground-service permission.
+- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK` (player network wake mode), `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` (a download keeps running after you leave the player) and `POST_NOTIFICATIONS` (download progress; optional, asked on the first download). No location or storage permission.
+- Downloads are saved to `Download/Stremapk` (Android 10+; on Android 8-9 to the app's own external `Download` folder), one at a time. HLS, DASH and live streams cannot be downloaded. A torrent download keeps its swarm active until it finishes or is cancelled.
 - Your Stremio account key and profile live in the WebView's private storage. Cloud backup and device-to-device transfer exclude them ([rules](../android/app/src/main/res/xml/data_extraction_rules.xml)).
 - Torrent data is cached in the app's private cache, cleared at startup and trimmed to the Settings > Streaming cache size (default 2 GiB) when torrents go idle.
 - Android System WebView keeps its default Safe Browsing and may contact Google services on devices that have them. WebView usage metrics are opted out.

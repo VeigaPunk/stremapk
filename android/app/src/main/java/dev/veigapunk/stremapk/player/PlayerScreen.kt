@@ -1,8 +1,13 @@
 package dev.veigapunk.stremapk.player
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -40,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +63,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -74,6 +82,8 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import dev.veigapunk.stremapk.R
+import dev.veigapunk.stremapk.download.DownloadState
+import dev.veigapunk.stremapk.download.StreamDownload
 import dev.veigapunk.stremapk.ui.PillButton
 import dev.veigapunk.stremapk.ui.Stremapk
 import dev.veigapunk.stremapk.ui.StremapkTheme
@@ -259,6 +269,14 @@ private fun Controls(
     onInteraction: () -> Unit,
 ) {
     val payload = vm.payload
+    val download by StreamDownload.state.collectAsState()
+    val running = (download as? DownloadState.Running)?.takeIf { it.url == payload?.url }
+    val context = LocalContext.current
+    // The download starts whatever the answer; the notification is only how progress
+    // shows while the player is gone.
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.toggleDownload()
+    }
     var positionMs by remember { mutableLongStateOf(vm.player.currentPosition) }
     var bufferedMs by remember { mutableLongStateOf(vm.player.bufferedPosition) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
@@ -356,6 +374,34 @@ private fun Controls(
                     color = Stremapk.ColdWhite,
                 )
                 Spacer(Modifier.weight(1f))
+                if (running != null && running.total > 0) {
+                    Text(
+                        text = "${(running.bytes * 100 / running.total).coerceIn(0, 100)}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Stremapk.ColdWhite,
+                    )
+                }
+                IconAction(
+                    icon = R.drawable.ic_player_download,
+                    description = "Download",
+                    tint = when {
+                        !ui.downloadable -> Stremapk.Dim
+                        running != null -> Stremapk.Accent
+                        else -> Stremapk.ColdWhite
+                    },
+                    onClick = {
+                        onInteraction()
+                        val starts = ui.downloadable && download !is DownloadState.Running
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && starts &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.toggleDownload()
+                        }
+                    },
+                )
                 IconAction(
                     icon = R.drawable.ic_player_subtitles,
                     description = "Subtitles",

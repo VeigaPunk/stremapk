@@ -13,6 +13,7 @@ Open the release page on your phone, download `Stremapk-<version>.apk`, open it 
 - The interface is Stremio's own web app, bundled inside the APK and shown full screen. It is in English only.
 - You sign in with your Stremio account or continue as a guest. Catalogs, your library and addons come from Stremio's service and from the addons you choose.
 - Video plays in a native Android player rather than in the web view.
+- The player's download button saves the video you are watching to the phone's `Download/Stremapk` folder.
 - Torrent streams are handled by a small torrent engine inside the app, so nothing else has to be installed.
 - No films or series are included. Torrentio, a community addon, is installed automatically on first run; you can remove it under Addons.
 

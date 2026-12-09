@@ -153,3 +153,14 @@ screen is open.
 - Theme is appended via `src/App/styles.less` or an imported `theme.less`; font
   files live in `src/assets/fonts/` and the APK web assets.
 - Do not change core logic, addon protocol, or the bridge contract.
+
+## 5. Downloads
+
+The player's Download button starts `download.StreamDownloadService`, a foreground
+service with type `dataSync`. It reads `payload.url` through
+`player.StreamDataSources`, the player's own HTTP stack: the stream key for the
+local streaming server, and addon headers only on the stream origin. After an
+interrupted read it resumes with `Range` from the bytes already written.
+Progressive streams only: HLS, DASH and live streams are refused. On Android 10+
+the file is written through MediaStore to `Download/Stremapk`; on Android 8-9 to
+the app's external `Download` folder. One download runs at a time.

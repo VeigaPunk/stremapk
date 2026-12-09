@@ -17,6 +17,9 @@ StreamingServer (in-process, started by Application)
 
 PlayerActivity (native, launched from the web player route)
   └── ExoPlayer -> selected stream; adds X-Stremapk-Key on this server's URLs
+
+StreamDownloadService (foreground service, started by the player's download button)
+  └── the player's HTTP stack -> selected stream -> Download/Stremapk
 ```
 
 The HTTP listener binds only to `127.0.0.1:11470`. It refuses a foreign `Origin` or a non-loopback `Host`, and torrent byte routes also need a per-launch key that only the native player sends, never JavaScript. Other apps on the device can still reach the settings endpoints. `/network-info` lists no interfaces, so no remote HTTPS endpoint is offered. The app waits for its own listener before loading the web bundle. Details: [contract](contract.md).

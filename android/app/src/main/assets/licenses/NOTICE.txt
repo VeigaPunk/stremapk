@@ -4,6 +4,6 @@ Stremio Web pin: 9f0c1362a2f642edeb95115488811a18470b8fb1 (GPL version 2).
 Web core: stremio-core-web 0.67.3, built from 9d3dee7f58f5a8931039d220a27c4590769231c8 (MIT and licenses of included crates).
 Android: Media3 1.8.0, AndroidX/Compose/Kotlin and other Apache-2.0 dependencies. libtorrent4j 2.1.0-39 (MIT) includes libtorrent (BSD and additional notices), OpenSSL 3.5.5 and other native components under their respective terms.
 Fonts: JetBrains Mono NL Nerd Font Mono 3.5.1 (OFL + glyph credits), Plus Jakarta Sans, Twemoji country flags and Roboto. Subtitle preview: resized frame from Big Buck Bunny (2008), Blender Foundation, CC BY 3.0.
-Native player controls: adapted by Stremapk contributors from Google's Material Design Icons (arrow_back, pause, play_arrow, replay and subtitles; Apache-2.0), converted to Android vectors and recolored. https://github.com/google/material-design-icons/tree/4.0.0/src
+Native player controls: adapted by Stremapk contributors from Google's Material Design Icons (arrow_back, file_download, pause, play_arrow, replay and subtitles; Apache-2.0), converted to Android vectors and recolored. https://github.com/google/material-design-icons/tree/4.0.0/src
 
 See README.txt in this directory for the notices. Torrentio's server code and media are not bundled. The port license declaration is GPL-2.0-only; see docs/NOTICE.md for source attribution and docs/licensing.md for the combined-binary compatibility issue. Source: https://github.com/VeigaPunk/stremapk (private repository).

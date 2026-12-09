@@ -20,11 +20,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -33,12 +29,13 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-import dev.veigapunk.stremapk.BuildConfig
 import dev.veigapunk.stremapk.bridge.PlayerPayload
 import dev.veigapunk.stremapk.bridge.SubtitleSource
 import dev.veigapunk.stremapk.bridge.WebChannel
-import dev.veigapunk.stremapk.server.StreamingServer
+import dev.veigapunk.stremapk.download.DownloadState
+import dev.veigapunk.stremapk.download.StreamDownload
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,6 +65,11 @@ data class PlaybackUi(
     val embedded: List<TextTrack> = emptyList(),
     val externals: List<TextTrack> = emptyList(),
     val notice: String? = null,
+    /**
+     * False for adaptive and live streams: an HLS or DASH URL is a playlist, not the
+     * media, and a live stream has no end. The download button shows it disabled.
+     */
+    val downloadable: Boolean = false,
 )
 
 /**
@@ -104,6 +106,9 @@ class PlayerViewModel(
 
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
     private var notice: String? = null
+
+    /** The "tap again" state of the running download's notice; only that tap cancels. */
+    private var cancelArmed = false
     private var closedByWeb = false
 
     /** Index into payload.subtitles currently attached to the media source. */
@@ -257,6 +262,17 @@ class PlayerViewModel(
                 }
             }
         }
+        // drop(1) skips the value replayed on subscription, so an old download result is
+        // not announced when a player opens after it happened.
+        viewModelScope.launch {
+            StreamDownload.state.drop(1).collect { state ->
+                when (state) {
+                    is DownloadState.Done -> show("Saved to ${state.location}")
+                    is DownloadState.Failed -> show("Download failed: ${state.message}")
+                    else -> Unit
+                }
+            }
+        }
     }
 
     /**
@@ -287,7 +303,7 @@ class PlayerViewModel(
         saved[KEY_POSITION] = start
         payload = parsed
         notice = null
-        mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory(parsed))
+        mediaSourceFactory = DefaultMediaSourceFactory(StreamDataSources.factory(getApplication(), parsed))
             .setLoadErrorHandlingPolicy(NoRetryOnClientError)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -326,6 +342,39 @@ class PlayerViewModel(
         notice = null
         player.prepare()
         player.play()
+    }
+
+    /**
+     * Starts, reports or cancels the one download slot. A second tap while the
+     * "tap again" notice is on screen cancels; once it clears, a tap reports instead.
+     */
+    fun toggleDownload() {
+        val current = payload ?: return
+        val state = StreamDownload.state.value
+        when {
+            !ui.downloadable -> show("HLS, DASH and live streams cannot be downloaded")
+            state is DownloadState.Running && state.url == current.url -> {
+                if (cancelArmed) {
+                    StreamDownload.cancel(getApplication())
+                    show("Download cancelled")
+                } else {
+                    val percent = if (state.total > 0) " ${state.bytes * 100 / state.total}%" else ""
+                    show("Downloading$percent. Tap again to cancel")
+                    cancelArmed = true
+                }
+            }
+            state is DownloadState.Running -> show("Another download is running")
+            else -> {
+                val container = player.videoFormat?.containerMimeType ?: player.audioFormat?.containerMimeType
+                if (StreamDownload.start(getApplication(), current, container)) show("Download started")
+            }
+        }
+    }
+
+    private fun show(text: String) {
+        notice = text
+        cancelArmed = false
+        refreshUi()
     }
 
     /** `null` turns subtitles off. */
@@ -371,6 +420,7 @@ class PlayerViewModel(
 
     fun clearNotice() {
         notice = null
+        cancelArmed = false
         refreshUi()
     }
 
@@ -441,6 +491,7 @@ class PlayerViewModel(
             embedded = embeddedTracks(tracks, attached),
             externals = externalTracks(liveAttached),
             notice = notice,
+            downloadable = streamMime == null && !player.isCurrentMediaItemLive,
         )
     }
 
@@ -547,31 +598,6 @@ class PlayerViewModel(
             }
         }
         return PlaybackError(message = message, code = error.errorCodeName)
-    }
-
-    private fun dataSourceFactory(payload: PlayerPayload): DataSource.Factory {
-        val host = payload.url.toUri().host.orEmpty()
-        val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
-        val userAgent = "Stremapk/${BuildConfig.VERSION_NAME}"
-        // Loopback torrents can spend ~55s on metadata + first piece before headers.
-        val connectTimeoutMs = if (loopback) 15_000 else 30_000
-        val readTimeoutMs = if (loopback) 90_000 else 30_000
-        val addonHeaders = OriginHeaders(payload.url, payload.requestHeaders, payload.subtitles.map { it.url })
-        val http: HttpDataSource.Factory = if (addonHeaders.active) {
-            OriginHeadersDataSource.Factory(userAgent, connectTimeoutMs, readTimeoutMs, addonHeaders)
-        } else {
-            DefaultHttpDataSource.Factory()
-                .setUserAgent(userAgent)
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(connectTimeoutMs)
-                .setReadTimeoutMs(readTimeoutMs)
-        }
-        // The torrent server answers only its own player; the key is added per request so
-        // subtitles and other hosts never receive it.
-        return ResolvingDataSource.Factory(DefaultDataSource.Factory(getApplication(), http)) { spec ->
-            val headers = StreamingServer.requestHeadersFor(spec.uri.toString())
-            if (headers.isEmpty()) spec else spec.withAdditionalHeaders(headers)
-        }
     }
 
     /**
