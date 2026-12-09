@@ -1,0 +1,1 @@
+The first download now starts however long you take to answer the notification prompt, and the "Download complete" notification shows the name the file was actually saved under.

@@ -1,6 +1,6 @@
 # Privacy and network behavior
 
-What Stremapk 0.4.0 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
+What Stremapk 0.4.1 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
 
 ## Who the app talks to
 
