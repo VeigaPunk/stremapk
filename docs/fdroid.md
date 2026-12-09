@@ -4,7 +4,7 @@ Stremapk is not on F-Droid and has not been submitted.
 
 ## The reference recipe
 
-[`fdroid/dev.veigapunk.stremapk.yml`](../fdroid/dev.veigapunk.stremapk.yml) with its two [srclibs](../fdroid/srclibs/) describes how F-Droid would build `v0.3.0` (versionCode 3): Stremio Web and core as srclibs at their pinned commits, `fetch-web.sh` offline, `build-web.sh` (core from source, npm prebuilt WASM refused), `license-inventory.py`, then an unsigned Gradle release. It declares the `Tracking` and `NonFreeNet` anti-features ([privacy](privacy.md)). To lint it, copy it into an [fdroiddata](https://gitlab.com/fdroid/fdroiddata) checkout:
+[`fdroid/dev.veigapunk.stremapk.yml`](../fdroid/dev.veigapunk.stremapk.yml) with its two [srclibs](../fdroid/srclibs/) describes how F-Droid would build `v0.4.0` (versionCode 4): Stremio Web and core as srclibs at their pinned commits, `fetch-web.sh` offline, `build-web.sh` (core from source, npm prebuilt WASM refused), `license-inventory.py`, then an unsigned Gradle release. It declares the `Tracking` and `NonFreeNet` anti-features ([privacy](privacy.md)). To lint it, copy it into an [fdroiddata](https://gitlab.com/fdroid/fdroiddata) checkout:
 
 ```sh
 F=/path/to/fdroiddata

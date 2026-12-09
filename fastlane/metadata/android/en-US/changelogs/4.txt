@@ -1,0 +1,1 @@
+Download button in the native player: saves the video you are watching, torrent or direct link, to Download/Stremapk. The download continues after you leave the player, shows progress in a notification, resumes after an interrupted connection and can be cancelled. HLS, DASH and live streams cannot be downloaded.
