@@ -164,3 +164,7 @@ interrupted read it resumes with `Range` from the bytes already written.
 Progressive streams only: HLS, DASH and live streams are refused. On Android 10+
 the file is written through MediaStore to `Download/Stremapk`; on Android 8-9 to
 the app's external `Download` folder. One download runs at a time.
+
+A tap on the "Download complete" notification opens the file in an app the user picks
+(Android 10+). "Download failed" offers Retry, which starts the same request from the
+beginning; its intent carries the payload without subtitles, trackers and poster.
