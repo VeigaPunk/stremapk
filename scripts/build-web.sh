@@ -12,8 +12,10 @@ cd "$SRC"
 env -u SENTRY_DSN -u VERSION -u COMMIT_HASH -u DEBUG -u SERVICE_WORKER_DISABLED pnpm build
 mkdir -p "${OUT%/*}"
 tmp=$(mktemp -d "$ROOT/build/web-stage.XXXXXXXX"); trap 'rm -rf "$tmp"' EXIT
+# The app serves the two JetBrains Mono faces from res/font (WebAssetPathHandler), not twice.
 rsync -r --exclude='*.map' --exclude='/service-worker.js' --exclude='/workbox-*.js' \
-  --exclude='/screenshots' --exclude='/images/splash' --exclude='/.well-known' build/ "$tmp/web/"
+  --exclude='/screenshots' --exclude='/images/splash' --exclude='/.well-known' \
+  --exclude='/fonts/JetBrainsMonoNLNerdFontMono-*.ttf' build/ "$tmp/web/"
 wasm="$tmp/web/$WEB_PIN/binaries/stremio_core_web_bg.wasm"
 cmp "$ROOT/build/stremio-core/stremio-core-web/wasm_build/stremio_core_web_bg.wasm" "$wasm"
 if [[ $(sha256sum < "$wasm" | cut -d' ' -f1) == 0d192140daf830390af1e1019cf7c6d9e6f20e14a1340ac5692d79ef0359a992 ]]; then
