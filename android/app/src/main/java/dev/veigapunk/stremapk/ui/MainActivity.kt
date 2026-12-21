@@ -320,11 +320,16 @@ class MainActivity : ComponentActivity() {
          * launcher icon resumes the task instead of stacking a second MainActivity.
          */
         fun linkIntent(context: Context, link: String): Intent =
+            resumeIntent(context)
+                .putExtra(EXTRA_LINK, link)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** Same as a tap on the launcher icon: the app's task as it was, player included. */
+        fun resumeIntent(context: Context): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
-                .putExtra(EXTRA_LINK, link)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /**
          * Standard Chrome Mobile UA (no WebView `wv`/`Version/4.0` markers, always

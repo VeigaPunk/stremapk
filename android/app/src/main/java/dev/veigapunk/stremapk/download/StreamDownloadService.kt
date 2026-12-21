@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
@@ -29,6 +30,9 @@ import androidx.media3.datasource.HttpDataSource
 import dev.veigapunk.stremapk.R
 import dev.veigapunk.stremapk.bridge.PlayerPayload
 import dev.veigapunk.stremapk.player.StreamDataSources
+import dev.veigapunk.stremapk.server.StreamingServer
+import dev.veigapunk.stremapk.server.isLocalServerUrl
+import dev.veigapunk.stremapk.ui.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +68,9 @@ class StreamDownloadService : Service() {
         )
     }
 
+    /** Brings the app back as it was, player included, like its launcher icon. */
+    private val openAppIntent: PendingIntent by lazy { activityIntent(REQUEST_APP, MainActivity.resumeIntent(this)) }
+
     private var job: Job? = null
     private var payload: PlayerPayload? = null
     private var url = ""
@@ -71,6 +78,10 @@ class StreamDownloadService : Service() {
     @Volatile private var written = 0L
     @Volatile private var total = -1L
     @Volatile private var output: Output? = null
+
+    /** The finished file, for the notification that opens it; null on Android 8-9. */
+    @Volatile private var sinkUri: Uri? = null
+    private var containerMime: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var lastProgressAt = 0L
@@ -107,6 +118,9 @@ class StreamDownloadService : Service() {
         val title = if (active) name ?: payload?.title ?: current.title else current.title
         ServiceCompat.startForeground(this, NOTIFICATION_ID, progressNotification(title, written, total), foregroundType())
         if (active) return
+        // A retry from the notification comes straight here, not through StreamDownload.start.
+        StreamDownload.update(DownloadState.Running(current.url, current.title, 0, -1))
+        notifications.cancel(FINAL_NOTIFICATION_ID)
 
         url = current.url
         payload = current
@@ -114,11 +128,15 @@ class StreamDownloadService : Service() {
         written = 0
         total = -1
         output = null
-        val containerMime = intent.getStringExtra(EXTRA_CONTAINER)
+        sinkUri = null
+        containerMime = intent.getStringExtra(EXTRA_CONTAINER)
         job = scope.launch {
             acquireLocks()
+            // After a process restart the local server may still be starting; it would refuse
+            // a request sent before it can check the stream key.
+            if (isLocalServerUrl(current.url)) StreamingServer.awaitReady(SERVER_TIMEOUT_MS)
             val outcome = try {
-                transfer(current, containerMime)
+                transfer(current)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,6 +151,8 @@ class StreamDownloadService : Service() {
 
     private fun cancel() {
         val running = job
+        // The transfer ends at its next read, which a stalled source can hold for a while.
+        if (running?.isActive == true) notifications.notify(NOTIFICATION_ID, cancellingNotification())
         scope.launch {
             running?.cancelAndJoin()
             discardOutput()
@@ -156,7 +176,8 @@ class StreamDownloadService : Service() {
         discardOutput()
         StreamDownload.update(DownloadState.Failed(url, message))
         stopForeground(STOP_FOREGROUND_REMOVE)
-        notifications.notify(FINAL_NOTIFICATION_ID, failedNotification(message))
+        // No retry: Android refuses another background transfer until the app is opened.
+        notifications.notify(FINAL_NOTIFICATION_ID, failedNotification(message, retry = null))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) super.onTimeout(startId, fgsType)
         stopSelf()
     }
@@ -172,7 +193,7 @@ class StreamDownloadService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun transfer(payload: PlayerPayload, containerMime: String?): DownloadState {
+    private suspend fun transfer(payload: PlayerPayload): DownloadState {
         val factory = StreamDataSources.factory(applicationContext, payload)
         val buffer = ByteArray(BUFFER_BYTES)
         var failures = 0
@@ -258,6 +279,7 @@ class StreamDownloadService : Service() {
     private fun complete(payload: PlayerPayload): DownloadState {
         val sink = output ?: return DownloadState.Failed(payload.url, "The download did not start")
         output = null
+        sinkUri = sink.uri
         val saved = try {
             sink.stream.flush() // The last block may be the one that fills the disk.
             sink.stream.close()
@@ -273,10 +295,10 @@ class StreamDownloadService : Service() {
         StreamDownload.update(state)
         stopForeground(STOP_FOREGROUND_REMOVE)
         when (state) {
-            is DownloadState.Done -> notifications.notify(FINAL_NOTIFICATION_ID, doneNotification(state.name))
+            is DownloadState.Done -> notifications.notify(FINAL_NOTIFICATION_ID, doneNotification(state.name, sinkUri))
             is DownloadState.Failed -> {
                 discardOutput()
-                notifications.notify(FINAL_NOTIFICATION_ID, failedNotification(state.message))
+                notifications.notify(FINAL_NOTIFICATION_ID, failedNotification(state.message, payload))
             }
             else -> Unit
         }
@@ -323,6 +345,7 @@ class StreamDownloadService : Service() {
             name = name,
             stream = stream.buffered(BUFFER_BYTES),
             location = RELATIVE_PATH,
+            uri = uri,
             commit = {
                 contentResolver.update(
                     uri,
@@ -416,34 +439,77 @@ class StreamDownloadService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setProgress(100, percent, total <= 0)
+            .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(0, "Cancel", cancelIntent)
             .build()
     }
 
-    private fun doneNotification(name: String): Notification {
+    private fun cancellingNotification(): Notification =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_player_download)
+            .setContentTitle(name ?: payload?.title ?: "Download")
+            .setContentText("Cancelling")
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+    /** A tap plays the file in an app of the user's choice; the action opens the folder list. */
+    private fun doneNotification(name: String, file: Uri?): Notification {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_player_download)
             .setContentTitle("Download complete")
             .setContentText(name)
             .setAutoCancel(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val open = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
-            builder.setContentIntent(
-                PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-            )
+            val list = activityIntent(REQUEST_LIST, Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+            if (file == null) {
+                builder.setContentIntent(list)
+            } else {
+                // The chooser says so when no installed app can open the file.
+                val view = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(file, mimeType(name))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                builder.setContentIntent(activityIntent(REQUEST_OPEN, Intent.createChooser(view, name)))
+                builder.addAction(0, "Show downloads", list)
+            }
         }
         return builder.build()
     }
 
-    private fun failedNotification(message: String): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun activityIntent(request: Int, intent: Intent): PendingIntent =
+        PendingIntent.getActivity(this, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** [retry] is the request that failed; null shows no Retry button. */
+    private fun failedNotification(message: String, retry: PlayerPayload?): Notification {
+        val title = retry?.let { "Download failed: ${it.title}" } ?: "Download failed"
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_player_download)
-            .setContentTitle("Download failed")
+            .setContentTitle(title)
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(openAppIntent)
             .setAutoCancel(true)
-            .build()
+        if (retry != null) {
+            val again = Intent(this, StreamDownloadService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_PAYLOAD, retry.forDownload().toJson())
+                .putExtra(EXTRA_CONTAINER, containerMime)
+            builder.addAction(
+                0,
+                "Retry",
+                PendingIntent.getForegroundService(
+                    this,
+                    REQUEST_RETRY,
+                    again,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+        }
+        return builder.build()
+    }
 
     private fun header(headers: Map<String, List<String>>, name: String): String? =
         headers.entries.firstOrNull { (key, _) -> key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
@@ -467,6 +533,7 @@ class StreamDownloadService : Service() {
         val name: String,
         val stream: OutputStream,
         val location: String,
+        val uri: Uri? = null,
         val commit: () -> String,
         val discard: () -> Unit,
     )
@@ -477,6 +544,11 @@ class StreamDownloadService : Service() {
         const val EXTRA_PAYLOAD = "payload"
         const val EXTRA_CONTAINER = "containerMime"
 
+        private const val REQUEST_APP = 1
+        private const val REQUEST_LIST = 2
+        private const val REQUEST_OPEN = 3
+        private const val REQUEST_RETRY = 4
+        private const val SERVER_TIMEOUT_MS = 10_000L
         private const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 1
         private const val FINAL_NOTIFICATION_ID = 2

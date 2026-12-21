@@ -40,6 +40,12 @@ data class PlayerPayload(
     /** Addon `behaviorHints.proxyHeaders.response["content-type"]`: a stream type hint. */
     val contentType: String? = null,
 ) {
+    /**
+     * Only what saving the stream needs: a notification keeps this copy in the system
+     * process, and 200 subtitle links have no use there.
+     */
+    fun forDownload(): PlayerPayload = copy(poster = null, trackers = emptyList(), subtitles = emptyList())
+
     /** Compact form for the Activity Intent and saved state; lists are already capped by [parse]. */
     fun toJson(): String = JSONObject()
         .put("url", url)
