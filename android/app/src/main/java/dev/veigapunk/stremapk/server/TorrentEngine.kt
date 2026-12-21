@@ -99,9 +99,12 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
         }
     }
 
-    /** Called from the accept loop: stop idle swarms (no seeding in the background) and trim the cache. */
+    /**
+     * Called from the accept loop: stop idle swarms (no seeding in the background) and trim
+     * the cache. True while a released torrent is still warm and waits to be paused.
+     */
     @Synchronized
-    fun pauseIdle(now: Long) {
+    fun pauseIdle(now: Long): Boolean {
         var paused = false
         for (entry in entries.values) {
             if (entry.idleSince != 0L && now - entry.idleSince >= TimeUnit.SECONDS.toNanos(IDLE_SECONDS)) {
@@ -111,6 +114,7 @@ internal class TorrentEngine(private val root: File, settings: ServerSettings) :
             }
         }
         if (paused) evictOverBudget()
+        return entries.values.any { it.idleSince != 0L }
     }
 
     private fun evictOverBudget() {
