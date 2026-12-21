@@ -3,6 +3,8 @@ package dev.veigapunk.stremapk.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -71,11 +74,10 @@ fun StremapkTheme(content: @Composable () -> Unit) =
 @Composable
 fun PillButton(text: String, primary: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    Text(
-        text = text,
-        style = Stremapk.Caps,
-        color = Stremapk.ColdWhite,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .clip(shape)
             .border(
                 BorderStroke(1.dp, if (primary) Stremapk.Accent else Stremapk.Dim.copy(alpha = 0.5f)),
@@ -83,5 +85,7 @@ fun PillButton(text: String, primary: Boolean, onClick: () -> Unit) {
             )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 11.dp),
-    )
+    ) {
+        Text(text = text, style = Stremapk.Caps, color = Stremapk.ColdWhite)
+    }
 }
