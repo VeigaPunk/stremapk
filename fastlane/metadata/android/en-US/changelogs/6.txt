@@ -1,0 +1,1 @@
+The player gains audio track, speed, picture and subtitle-size options, ten-second skips, and keyboard and headset keys. Finished downloads open from their notification and failed ones offer Retry. A full disk is reported at once. The app is about 60% smaller.
