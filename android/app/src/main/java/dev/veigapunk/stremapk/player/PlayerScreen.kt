@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,9 +37,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -293,6 +296,9 @@ private fun Controls(
     var positionMs by remember { mutableLongStateOf(vm.player.currentPosition) }
     var bufferedMs by remember { mutableLongStateOf(vm.player.bufferedPosition) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
+    // Read only inside these lambdas: the 4 Hz poll then redraws the seek bar without
+    // recomposing the controls around it.
+    val shownPosition = { scrubMs ?: positionMs }
     LaunchedEffect(Unit) {
         while (true) {
             positionMs = vm.player.currentPosition
@@ -366,8 +372,8 @@ private fun Controls(
                 .padding(start = 20.dp, end = 12.dp, top = 28.dp, bottom = 8.dp),
         ) {
             SeekBar(
-                positionMs = scrubMs ?: positionMs,
-                bufferedMs = bufferedMs,
+                positionMs = shownPosition,
+                bufferedMs = { bufferedMs },
                 durationMs = ui.durationMs,
                 onScrub = { ms ->
                     scrubMs = ms
@@ -380,12 +386,7 @@ private fun Controls(
                 },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "${formatTime(scrubMs ?: positionMs)} / " +
-                        if (ui.durationMs > 0) formatTime(ui.durationMs) else "--:--",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Stremapk.ColdWhite,
-                )
+                TimeLabel(positionMs = shownPosition, durationMs = ui.durationMs)
                 Spacer(Modifier.weight(1f))
                 if (running != null && running.total > 0) {
                     Text(
@@ -418,11 +419,25 @@ private fun Controls(
     }
 }
 
-/** Seek bar with buffered range; drag or tap to seek, commits on release. */
+/** Elapsed and total time; recomposes when the shown second changes, not on every poll. */
+@Composable
+private fun TimeLabel(positionMs: () -> Long, durationMs: Long) {
+    val elapsed by remember(positionMs) { derivedStateOf { formatTime(positionMs()) } }
+    Text(
+        text = "$elapsed / " + if (durationMs > 0) formatTime(durationMs) else "--:--",
+        style = MaterialTheme.typography.bodySmall,
+        color = Stremapk.ColdWhite,
+    )
+}
+
+/**
+ * Seek bar with buffered range; drag or tap to seek, commits on release. The positions are
+ * read while drawing, so playback progress costs a redraw and no recomposition.
+ */
 @Composable
 private fun SeekBar(
-    positionMs: Long,
-    bufferedMs: Long,
+    positionMs: () -> Long,
+    bufferedMs: () -> Long,
     durationMs: Long,
     onScrub: (Long?) -> Unit,
     onSeek: (Long) -> Unit,
@@ -470,8 +485,8 @@ private fun SeekBar(
         )
         bar(1f, Stremapk.ColdWhite.copy(alpha = 0.18f))
         if (enabled) {
-            bar(bufferedMs.toFloat() / durationMs, Stremapk.ColdWhite.copy(alpha = 0.4f))
-            val played = (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+            bar(bufferedMs().toFloat() / durationMs, Stremapk.ColdWhite.copy(alpha = 0.4f))
+            val played = (positionMs().toFloat() / durationMs).coerceIn(0f, 1f)
             bar(played, Stremapk.Accent)
             drawCircle(
                 color = Stremapk.Accent,
@@ -517,37 +532,41 @@ private fun TracksPanel(ui: PlaybackUi, onSelect: (TextTrack?) -> Unit, onDismis
                 .background(Color.Black.copy(alpha = 0.5f))
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         )
-        Column(
+        // Lazy: OpenSubtitles returns up to PlayerPayload.MAX_SUBTITLES rows.
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 16.dp),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .widthIn(min = 240.dp, max = 340.dp)
                 .background(Stremapk.Black)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .windowInsetsPadding(WindowInsets.displayCutout)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 16.dp),
+                .windowInsetsPadding(WindowInsets.displayCutout),
         ) {
-            SectionLabel("SUBTITLES")
-            TrackRow("Off", null, ui.subtitlesOff) { onSelect(null) }
-            if (ui.embedded.isNotEmpty()) {
-                SectionLabel("EMBEDDED")
-                ui.embedded.forEach { track -> TrackRow(track.label, track.detail, track.selected) { onSelect(track) } }
+            item {
+                SectionLabel("SUBTITLES")
+                TrackRow("Off", null, ui.subtitlesOff) { onSelect(null) }
             }
-            if (ui.externals.isNotEmpty()) {
-                SectionLabel("EXTERNAL")
-                ui.externals.forEach { track -> TrackRow(track.label, track.detail, track.selected) { onSelect(track) } }
-            }
+            tracks("EMBEDDED", ui.embedded, onSelect)
+            tracks("EXTERNAL", ui.externals, onSelect)
             if (ui.embedded.isEmpty() && ui.externals.isEmpty()) {
-                Text(
-                    text = "No subtitle tracks",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Stremapk.Dim,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
+                item {
+                    Text(
+                        text = "No subtitle tracks",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Stremapk.Dim,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
             }
         }
     }
+}
+
+private fun LazyListScope.tracks(label: String, tracks: List<TextTrack>, onSelect: (TextTrack?) -> Unit) {
+    if (tracks.isEmpty()) return
+    item { SectionLabel(label) }
+    items(tracks) { track -> TrackRow(track.label, track.detail, track.selected) { onSelect(track) } }
 }
 
 @Composable
