@@ -44,28 +44,28 @@ object Stremapk {
     )
 }
 
-@Composable
-fun StremapkTheme(content: @Composable () -> Unit) {
-    val base = TextStyle(fontFamily = Stremapk.Mono, color = Stremapk.ColdWhite)
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Stremapk.Accent,
-            onPrimary = Stremapk.ColdWhite,
-            background = Stremapk.Black,
-            onBackground = Stremapk.ColdWhite,
-            surface = Stremapk.Black,
-            onSurface = Stremapk.ColdWhite,
-        ),
-        typography = Typography(
-            bodyLarge = base.copy(fontSize = 14.sp),
-            bodyMedium = base.copy(fontSize = 13.sp),
-            bodySmall = base.copy(fontSize = 11.sp),
-            labelLarge = base.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-            titleMedium = base.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-        ),
-        content = content,
+private val colors = darkColorScheme(
+    primary = Stremapk.Accent,
+    onPrimary = Stremapk.ColdWhite,
+    background = Stremapk.Black,
+    onBackground = Stremapk.ColdWhite,
+    surface = Stremapk.Black,
+    onSurface = Stremapk.ColdWhite,
+)
+
+private val typography = TextStyle(fontFamily = Stremapk.Mono, color = Stremapk.ColdWhite).let { base ->
+    Typography(
+        bodyLarge = base.copy(fontSize = 14.sp),
+        bodyMedium = base.copy(fontSize = 13.sp),
+        bodySmall = base.copy(fontSize = 11.sp),
+        labelLarge = base.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        titleMedium = base.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
     )
 }
+
+@Composable
+fun StremapkTheme(content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = colors, typography = typography, content = content)
 
 /** Pill-shaped text button; [primary] fills the outline with the accent. */
 @Composable
