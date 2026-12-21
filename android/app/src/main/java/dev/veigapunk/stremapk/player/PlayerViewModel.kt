@@ -124,6 +124,12 @@ class PlayerViewModel(
     /** Select [attachedExternal]'s track as soon as it shows up in currentTracks. */
     private var selectExternalPending = false
 
+    /**
+     * Picker rows of the payload's external subtitles, unselected. Naming and sorting up to
+     * 200 languages is done once per payload, not on every player event ([refreshUi]).
+     */
+    private var externalRows: List<TextTrack> = emptyList()
+
     /** External subtitles whose download failed for the current payload. */
     private val failedExternals = mutableSetOf<Int>()
 
@@ -302,6 +308,7 @@ class PlayerViewModel(
         saved[KEY_PAYLOAD] = payloadJson
         saved[KEY_POSITION] = start
         payload = parsed
+        externalRows = nameExternals(parsed.subtitles)
         notice = null
         mediaSourceFactory = DefaultMediaSourceFactory(StreamDataSources.factory(getApplication(), parsed))
             .setLoadErrorHandlingPolicy(NoRetryOnClientError)
@@ -385,16 +392,15 @@ class PlayerViewModel(
             refreshUi()
             return
         }
+        // The picked external subtitle, when it is the one already in the media source.
+        val attached = if (track?.external == attachedExternal) attachedGroup(player.currentTracks) else null
         val params = player.trackSelectionParameters.buildUpon()
         when {
             track == null -> params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             track.group != null -> params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, track.index))
-            track.external == attachedExternal && attachedGroup(player.currentTracks) != null -> {
-                val group = attachedGroup(player.currentTracks)!!
-                params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
-            }
+            attached != null -> params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(TrackSelectionOverride(attached.mediaTrackGroup, 0))
             else -> {
                 attachedExternal = track.external
                 selectExternalPending = true
@@ -514,8 +520,18 @@ class PlayerViewModel(
             }
     }
 
-    private fun externalTracks(attached: Tracks.Group?): List<TextTrack> {
-        val subs = payload?.subtitles.orEmpty()
+    /** [externalRows] with the current selection and failures applied. */
+    private fun externalTracks(attached: Tracks.Group?): List<TextTrack> = externalRows.map { row ->
+        val selected = row.external == attachedExternal && (selectExternalPending || attached?.isSelected == true)
+        val failed = row.external in failedExternals
+        if (selected || failed) {
+            row.copy(selected = selected, detail = if (failed) "Unavailable" else row.detail)
+        } else {
+            row
+        }
+    }
+
+    private fun nameExternals(subs: List<SubtitleSource>): List<TextTrack> {
         val device = Locale.getDefault().language
         val seen = HashMap<String, Int>()
         return subs.indices
@@ -524,12 +540,10 @@ class PlayerViewModel(
                 val sub = subs[i]
                 val name = languageName(sub.lang) ?: sub.lang ?: "Subtitle"
                 val count = seen.merge(name, 1, Int::plus)!!
-                val selected = i == attachedExternal &&
-                    (selectExternalPending || attached?.isSelected == true)
                 TextTrack(
                     label = if (count > 1) "$name $count" else name,
-                    detail = if (i in failedExternals) "Unavailable" else sub.label,
-                    selected = selected,
+                    detail = sub.label,
+                    selected = false,
                     external = i,
                 )
             }
