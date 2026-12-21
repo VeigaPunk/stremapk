@@ -1,10 +1,13 @@
 package dev.veigapunk.stremapk.web
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
+import dev.veigapunk.stremapk.R
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 
 /**
  * Serves the bundled web build from `assets/web/` at the origin root, so the
@@ -20,8 +23,6 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
         if (clean.isEmpty()) return index()
         // The path arrives percent-decoded; AssetManager must only ever see a plain relative name.
         if (!isSafeAssetPath(clean)) return notFound()
-        // License texts live outside the web build, in `assets/licenses/`.
-        val asset = if (clean.startsWith(LICENSES_PREFIX)) clean else "web/$clean"
         return runCatching {
             WebResourceResponse(
                 mimeOf(clean),
@@ -29,11 +30,18 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
                 200,
                 "OK",
                 corsHeaders(),
-                context.assets.open(asset),
+                openAsset(clean),
             )
         }.getOrElse {
             if (!clean.substringAfterLast('/').contains('.')) index() else notFound()
         }
+    }
+
+    @SuppressLint("ResourceType") // openRawResource reads any file resource, fonts included.
+    private fun openAsset(path: String): InputStream = when {
+        // License texts live outside the web build, in `assets/licenses/`.
+        path.startsWith(LICENSES_PREFIX) -> context.assets.open(path)
+        else -> SHARED_FONTS[path]?.let { context.resources.openRawResource(it) } ?: context.assets.open("web/$path")
     }
 
     /** SPA entry; falls back to the bundled placeholder until the web build is packaged. */
@@ -88,6 +96,12 @@ class WebAssetPathHandler(private val context: Context) : WebViewAssetLoader.Pat
         private const val INDEX = "web/index.html"
         private const val PLACEHOLDER = "placeholder.html"
         private const val LICENSES_PREFIX = "licenses/"
+
+        /** Faces the web theme shares with the native screens; `build-web.sh` leaves them out of `assets/web/`. */
+        private val SHARED_FONTS = mapOf(
+            "fonts/JetBrainsMonoNLNerdFontMono-Regular.ttf" to R.font.jetbrains_mono_nl_regular,
+            "fonts/JetBrainsMonoNLNerdFontMono-Bold.ttf" to R.font.jetbrains_mono_nl_bold,
+        )
 
         /** No empty, `.` or `..` segment and no backslash, so a request cannot leave its asset root. */
         fun isSafeAssetPath(path: String): Boolean =
