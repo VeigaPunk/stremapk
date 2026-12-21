@@ -3,6 +3,7 @@ package dev.veigapunk.stremapk.player
 import android.app.Application
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
@@ -53,17 +54,33 @@ data class TextTrack(
     val external: Int? = null,
 )
 
+/** One row of the audio picker: track [index] of the [group]th audio group. */
+data class AudioTrack(
+    val label: String,
+    val detail: String?,
+    val selected: Boolean,
+    val supported: Boolean,
+    val group: Int,
+    val index: Int,
+)
+
 data class PlaybackError(val message: String, val code: String)
 
 data class PlaybackUi(
     val playWhenReady: Boolean = false,
     val buffering: Boolean = true,
+    /** The current payload has been ready to play once; until then the player is still opening it. */
+    val started: Boolean = false,
     val ended: Boolean = false,
     val durationMs: Long = 0L,
     val error: PlaybackError? = null,
     val subtitlesOff: Boolean = true,
     val embedded: List<TextTrack> = emptyList(),
     val externals: List<TextTrack> = emptyList(),
+    val audio: List<AudioTrack> = emptyList(),
+    val speed: Float = 1f,
+    val live: Boolean = false,
+    val seekable: Boolean = false,
     val notice: String? = null,
     /**
      * False for adaptive and live streams: an HLS or DASH URL is a playlist, not the
@@ -104,11 +121,27 @@ class PlayerViewModel(
     var ui: PlaybackUi by mutableStateOf(PlaybackUi())
         private set
 
+    private val prefs = PlayerPrefs(application)
+
+    var picture: PictureSize by mutableStateOf(prefs.picture)
+        private set
+
+    var subtitleSize: SubtitleSize by mutableStateOf(prefs.subtitleSize)
+        private set
+
+    /** Counts key presses the player acted on; the screen shows its controls for each. */
+    var keyPresses: Int by mutableIntStateOf(0)
+        private set
+
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
     private var notice: String? = null
 
-    /** The "tap again" state of the running download's notice; only that tap cancels. */
-    private var cancelArmed = false
+    /** The notice on screen asks for a second tap on the download button; only that tap acts. */
+    private var confirmArmed = false
+    private var started = false
+
+    /** The missing decoder was already reported for the current payload. */
+    private var decoderNoticeShown = false
     private var closedByWeb = false
 
     /** Index into payload.subtitles currently attached to the media source. */
@@ -116,6 +149,17 @@ class PlayerViewModel(
         get() = saved.get<Int>(KEY_EXTERNAL)
         set(value) {
             saved[KEY_EXTERNAL] = value
+        }
+
+    /**
+     * The picked audio track as (group, index) among the audio groups; null leaves the choice
+     * to Media3. Kept by position because attaching an external subtitle wraps the source and
+     * gives every track group a new identity, which drops the override ([applyAudioChoice]).
+     */
+    private var audioChoice: IntArray?
+        get() = saved.get<IntArray>(KEY_AUDIO)
+        set(value) {
+            saved[KEY_AUDIO] = value
         }
 
     /** True once playback reached READY with [attachedExternal] attached. */
@@ -205,7 +249,10 @@ class PlayerViewModel(
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (payload == null) return
             when (playbackState) {
-                Player.STATE_READY -> externalConfirmed = true
+                Player.STATE_READY -> {
+                    externalConfirmed = true
+                    started = true
+                }
                 Player.STATE_ENDED -> {
                     reportTime()
                     WebChannel.ended()
@@ -215,6 +262,8 @@ class PlayerViewModel(
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            applyAudioChoice(tracks)
+            reportMissingDecoder(tracks)
             if (selectExternalPending) {
                 val group = attachedGroup(tracks) ?: return
                 selectExternalPending = false
@@ -226,6 +275,12 @@ class PlayerViewModel(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // Paused or stalled past the live window: rejoin at the live edge.
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                player.seekToDefaultPosition()
+                player.prepare()
+                return
+            }
             // No known container in the bytes: an adaptive stream behind a URL without
             // `.m3u8`/`.mpd`. Retry once with the type its Content-Type suggests. Torrent
             // files are always progressive.
@@ -256,6 +311,7 @@ class PlayerViewModel(
     }
 
     init {
+        saved.get<Float>(KEY_SPEED)?.let(player::setPlaybackSpeed)
         player.addListener(listener)
         player.addAnalyticsListener(subtitleLoadErrors)
         player.addAnalyticsListener(streamResponses)
@@ -301,6 +357,7 @@ class PlayerViewModel(
         }
         if (!restoring) {
             attachedExternal = null
+            audioChoice = null
             failedExternals.clear()
             streamMime = StreamType.fromContentType(parsed.contentType) ?: StreamType.fromUrl(parsed.url)
         }
@@ -310,10 +367,13 @@ class PlayerViewModel(
         payload = parsed
         externalRows = nameExternals(parsed.subtitles)
         notice = null
+        started = false
+        decoderNoticeShown = false
         mediaSourceFactory = DefaultMediaSourceFactory(StreamDataSources.factory(getApplication(), parsed))
             .setLoadErrorHandlingPolicy(NoRetryOnClientError)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setPreferredAudioLanguage(parsed.audioLanguage?.let(Util::normalizeLanguageCode))
             .setPreferredTextLanguage(parsed.subtitlesLanguage?.let(Util::normalizeLanguageCode))
@@ -342,7 +402,48 @@ class PlayerViewModel(
         savePosition()
     }
 
-    fun seekBy(deltaMs: Long) = seekTo(player.currentPosition + deltaMs)
+    /** False, and no change, while the stream cannot seek: Media3 would restart it instead. */
+    fun seekBy(deltaMs: Long): Boolean {
+        if (!player.isCurrentMediaItemSeekable) return false
+        seekTo(player.currentPosition + deltaMs)
+        return true
+    }
+
+    /** Acts on a [playerKey]. False when an error pane is up, so its buttons get the key. */
+    internal fun onKey(key: PlayerKey, repeated: Boolean): Boolean {
+        if (payload == null || ui.error != null) return false
+        when (key) {
+            PlayerKey.Back -> seekBy(-SEEK_STEP_MS)
+            PlayerKey.Forward -> seekBy(SEEK_STEP_MS)
+            PlayerKey.Toggle -> if (!repeated) togglePlay()
+            PlayerKey.Play -> if (!player.playWhenReady || ui.ended) togglePlay()
+            PlayerKey.Pause -> player.pause()
+        }
+        keyPresses++
+        return true
+    }
+
+    fun choosePicture(size: PictureSize) {
+        picture = size
+        prefs.picture = size
+    }
+
+    fun chooseSubtitleSize(size: SubtitleSize) {
+        subtitleSize = size
+        prefs.subtitleSize = size
+    }
+
+    /** Lasts until the player closes; the next video starts at normal speed. */
+    fun chooseSpeed(speed: Float) {
+        saved[KEY_SPEED] = speed
+        player.setPlaybackSpeed(speed)
+    }
+
+    fun selectAudio(track: AudioTrack) {
+        audioChoice = intArrayOf(track.group, track.index)
+        applyAudioChoice(player.currentTracks)
+        refreshUi()
+    }
 
     fun retry() {
         if (payload == null) return
@@ -361,16 +462,20 @@ class PlayerViewModel(
         when {
             !ui.downloadable -> show("HLS, DASH and live streams cannot be downloaded")
             state is DownloadState.Running && state.url == current.url -> {
-                if (cancelArmed) {
+                if (confirmArmed) {
                     StreamDownload.cancel(getApplication())
                     show("Download cancelled")
                 } else {
                     val percent = if (state.total > 0) " ${state.bytes * 100 / state.total}%" else ""
                     show("Downloading$percent. Tap again to cancel")
-                    cancelArmed = true
+                    confirmArmed = true
                 }
             }
             state is DownloadState.Running -> show("Another download is running")
+            state is DownloadState.Done && state.url == current.url && !confirmArmed -> {
+                show("Already saved to ${state.location}. Tap again for another copy")
+                confirmArmed = true
+            }
             else -> {
                 val container = player.videoFormat?.containerMimeType ?: player.audioFormat?.containerMimeType
                 if (StreamDownload.start(getApplication(), current, container)) show("Download started")
@@ -380,7 +485,7 @@ class PlayerViewModel(
 
     private fun show(text: String) {
         notice = text
-        cancelArmed = false
+        confirmArmed = false
         refreshUi()
     }
 
@@ -426,7 +531,7 @@ class PlayerViewModel(
 
     fun clearNotice() {
         notice = null
-        cancelArmed = false
+        confirmArmed = false
         refreshUi()
     }
 
@@ -468,6 +573,29 @@ class PlayerViewModel(
         if (payload != null) saved[KEY_POSITION] = player.currentPosition
     }
 
+    private fun applyAudioChoice(tracks: Tracks) {
+        val (groupIndex, trackIndex) = audioChoice ?: return
+        val group = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(groupIndex)?.mediaTrackGroup ?: return
+        if (trackIndex >= group.length) return
+        val wanted = TrackSelectionOverride(group, trackIndex)
+        val params = player.trackSelectionParameters
+        if (params.overrides[group] == wanted) return
+        player.trackSelectionParameters = params.buildUpon().setOverrideForType(wanted).build()
+    }
+
+    /** Media3 plays what it can and stays silent about the rest: no sound, or no picture. */
+    private fun reportMissingDecoder(tracks: Tracks) {
+        if (decoderNoticeShown) return
+        fun missing(type: Int) = tracks.containsType(type) && !tracks.isTypeSupported(type, true)
+        val text = when {
+            missing(C.TRACK_TYPE_VIDEO) -> "This device cannot decode the picture of this stream"
+            missing(C.TRACK_TYPE_AUDIO) -> "This device cannot decode the sound of this stream"
+            else -> return
+        }
+        decoderNoticeShown = true
+        show(text)
+    }
+
     private fun knownDuration(): Long = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
 
     private fun attachedGroup(tracks: Tracks): Tracks.Group? {
@@ -490,12 +618,17 @@ class PlayerViewModel(
             playWhenReady = player.playWhenReady,
             buffering = state == Player.STATE_BUFFERING ||
                 (state == Player.STATE_IDLE && player.playerError == null),
+            started = started,
             ended = state == Player.STATE_ENDED,
             durationMs = knownDuration(),
             error = player.playerError?.let(::describe),
             subtitlesOff = !textSelected && !selectExternalPending,
             embedded = embeddedTracks(tracks, attached),
             externals = externalTracks(liveAttached),
+            audio = audioTracks(tracks),
+            speed = player.playbackParameters.speed,
+            live = player.isCurrentMediaItemLive,
+            seekable = player.isCurrentMediaItemSeekable,
             notice = notice,
             downloadable = streamMime == null && !player.isCurrentMediaItemLive,
         )
@@ -518,6 +651,33 @@ class PlayerViewModel(
                     )
                 }
             }
+    }
+
+    private fun audioTracks(tracks: Tracks): List<AudioTrack> {
+        var n = 0
+        return tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMapIndexed { groupIndex, group ->
+            (0 until group.length).map { index ->
+                val format = group.getTrackFormat(index)
+                val language = languageName(format.language)
+                val supported = group.isTrackSupported(index)
+                n += 1
+                AudioTrack(
+                    label = language ?: format.label ?: "Track $n",
+                    detail = if (supported) {
+                        listOfNotNull(
+                            format.label?.takeIf { language != null && it != language },
+                            audioDetail(format.channelCount, format.sampleMimeType),
+                        ).joinToString(" · ").ifEmpty { null }
+                    } else {
+                        "Not supported by this device"
+                    },
+                    selected = group.isTrackSelected(index),
+                    supported = supported,
+                    group = groupIndex,
+                    index = index,
+                )
+            }
+        }
     }
 
     /** [externalRows] with the current selection and failures applied. */
@@ -583,33 +743,9 @@ class PlayerViewModel(
                     entry.value.orEmpty().any { it.startsWith("text/plain") }
             }
             val body = if (plain) http.responseBody.decodeToString().trim().take(240) else ""
-            "Stream answered HTTP ${http.responseCode}" + if (body.isNotEmpty()) "\n$body" else ""
+            httpErrorMessage(http.responseCode, body)
         } else {
-            when (error.errorCode) {
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
-                    "Cannot reach the stream."
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                    "The stream timed out. The torrent may have no peers yet."
-                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
-                    "The stream was not found."
-                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-                    "This file format cannot be played."
-                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-                    "This device cannot decode this video."
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
-                    "Audio output failed."
-                PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ->
-                    "Fell behind the live stream."
-                else -> error.message ?: "Playback failed."
-            }
+            playbackErrorMessage(error.errorCode, payload?.isTorrent == true, error.message)
         }
         return PlaybackError(message = message, code = error.errorCodeName)
     }
@@ -627,17 +763,20 @@ class PlayerViewModel(
         }
     }
 
-    private companion object {
-        const val PROGRESS_INTERVAL_MS = 5_000L
-        const val KEY_PAYLOAD = "payload"
-        const val KEY_POSITION = "positionMs"
-        const val KEY_EXTERNAL = "external"
-        const val KEY_MIME = "streamMime"
-        const val SUBTITLE_FAILED = "Subtitle could not be loaded"
+    internal companion object {
+        const val SEEK_STEP_MS = 10_000L
+        private const val PROGRESS_INTERVAL_MS = 5_000L
+        private const val KEY_PAYLOAD = "payload"
+        private const val KEY_POSITION = "positionMs"
+        private const val KEY_EXTERNAL = "external"
+        private const val KEY_MIME = "streamMime"
+        private const val KEY_AUDIO = "audio"
+        private const val KEY_SPEED = "speed"
+        private const val SUBTITLE_FAILED = "Subtitle could not be loaded"
 
-        fun externalId(index: Int) = "stremapk-ext-$index"
+        private fun externalId(index: Int) = "stremapk-ext-$index"
 
-        fun languageName(tag: String?): String? {
+        private fun languageName(tag: String?): String? {
             if (tag.isNullOrBlank() || tag == C.LANGUAGE_UNDETERMINED) return null
             return Locale.forLanguageTag(normalized(tag)).getDisplayLanguage(Locale.ENGLISH)
                 .takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
@@ -645,10 +784,10 @@ class PlayerViewModel(
         }
 
         /** ISO 639-2 (`eng`, as sent by Stremio addons) to the 2-letter form Locale prefers. */
-        fun normalized(tag: String?): String =
+        private fun normalized(tag: String?): String =
             tag?.let(Util::normalizeLanguageCode)?.substringBefore('-').orEmpty()
 
-        fun subtitleMime(sub: SubtitleSource): String {
+        private fun subtitleMime(sub: SubtitleSource): String {
             sub.mimeType?.let { return it }
             val path = sub.url.toUri().lastPathSegment.orEmpty().lowercase()
             return when {
