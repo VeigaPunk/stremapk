@@ -30,7 +30,6 @@ internal class LoopbackServer(private val streamKey: String) {
         ServerSocket().use { listener ->
             listener.reuseAddress = true
             listener.bind(InetSocketAddress("127.0.0.1", StreamingServer.PORT), 16)
-            listener.soTimeout = 250
             val settingsFile = File(appPath, SETTINGS_FILE)
             val state = Settings(ServerSettings.load(settingsFile), settingsFile, cache, appPath)
             TorrentEngine(cache, state.current).use { torrents ->
@@ -42,7 +41,10 @@ internal class LoopbackServer(private val streamKey: String) {
                     ready.countDown()
                     while (!stopped) {
                         val now = System.nanoTime()
-                        torrents.pauseIdle(now)
+                        // Clients first: a client that is gone has already released its torrent.
+                        val busy = clients.isNotEmpty()
+                        val warm = torrents.pauseIdle(now)
+                        listener.soTimeout = if (busy || warm) SUPERVISE_MS else IDLE_MS
                         // Socket.soTimeout only bounds reads. Close clients that stopped consuming bytes.
                         for (client in clients) if (client.writeExpired(now)) client.socket.close()
                         val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
@@ -134,6 +136,10 @@ internal class LoopbackServer(private val streamKey: String) {
 
     private companion object {
         const val MAX_WORKERS = 16
+
+        /** How long accept() waits between checks on clients and idle torrents, and with neither. */
+        const val SUPERVISE_MS = 250
+        const val IDLE_MS = 2_000
         const val SETTINGS_FILE = "streaming-server-settings.json"
     }
 }
