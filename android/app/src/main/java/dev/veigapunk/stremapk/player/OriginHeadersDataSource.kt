@@ -65,7 +65,6 @@ internal class OriginHeadersDataSource private constructor(
         val message: String?
         try {
             conn = connect(dataSpec)
-            connection = conn
             responseCode = conn.responseCode
             message = conn.responseMessage
         } catch (e: IOException) {
@@ -182,7 +181,7 @@ internal class OriginHeadersDataSource private constructor(
                 (method != DataSpec.HTTP_METHOD_POST || code <= HttpURLConnection.HTTP_SEE_OTHER)
             if (!redirect) return conn
             val location = conn.getHeaderField("Location")
-            conn.disconnect()
+            disconnect()
             url = redirectTarget(url, location, spec)
             chain += url.toString()
             if (method == DataSpec.HTTP_METHOD_POST) {
@@ -207,6 +206,7 @@ internal class OriginHeadersDataSource private constructor(
         addon: Map<String, String>,
     ): HttpURLConnection {
         val conn = url.openConnection() as HttpURLConnection
+        connection = conn // Before any I/O, so a failed or timed-out hop is still disconnected.
         conn.connectTimeout = connectTimeoutMs
         conn.readTimeout = readTimeoutMs
         conn.instanceFollowRedirects = false
