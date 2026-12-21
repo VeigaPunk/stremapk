@@ -55,6 +55,14 @@ import java.util.Locale
 class StreamDownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val notifications: NotificationManager by lazy { getSystemService(NotificationManager::class.java) }
+    private val cancelIntent: PendingIntent by lazy {
+        PendingIntent.getService(
+            this,
+            0,
+            Intent(this, StreamDownloadService::class.java).setAction(ACTION_CANCEL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
 
     private var job: Job? = null
     private var payload: PlayerPayload? = null
@@ -187,7 +195,7 @@ class StreamDownloadService : Service() {
                     if (total > 0 && freeBytes() < total) {
                         return DownloadState.Failed(payload.url, "Not enough free storage")
                     }
-                    val sink = openOutput(chosen)
+                    val sink = storage { openOutput(chosen) }
                     output = sink
                     name = sink.name
                     publishProgress(force = true)
@@ -199,7 +207,7 @@ class StreamDownloadService : Service() {
                         throw IOException("The stream ended early")
                     }
                     val sink = output?.stream ?: throw IOException("The download file is gone")
-                    sink.write(buffer, 0, read)
+                    storage { sink.write(buffer, 0, read) }
                     written += read
                     failures = 0
                     currentCoroutineContext().ensureActive()
@@ -219,6 +227,7 @@ class StreamDownloadService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 discardOutput()
                 return DownloadState.Failed(payload.url, e.message ?: e.javaClass.simpleName)
             } finally {
@@ -236,10 +245,21 @@ class StreamDownloadService : Service() {
         }
     }
 
+    /**
+     * Runs a file operation. Its failure must not look like the source's [IOException]: a
+     * retry cannot free the disk, and it would append after a partly written block.
+     */
+    private inline fun <T> storage(block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        throw StorageException(e)
+    }
+
     private fun complete(payload: PlayerPayload): DownloadState {
         val sink = output ?: return DownloadState.Failed(payload.url, "The download did not start")
         output = null
         val saved = try {
+            sink.stream.flush() // The last block may be the one that fills the disk.
             sink.stream.close()
             sink.commit()
         } catch (e: Exception) {
@@ -301,7 +321,7 @@ class StreamDownloadService : Service() {
         }
         return Output(
             name = name,
-            stream = stream,
+            stream = stream.buffered(BUFFER_BYTES),
             location = RELATIVE_PATH,
             commit = {
                 contentResolver.update(
@@ -328,7 +348,7 @@ class StreamDownloadService : Service() {
         val file = uniqueFile(dir, name)
         return Output(
             name = file.name,
-            stream = file.outputStream(),
+            stream = file.outputStream().buffered(BUFFER_BYTES),
             location = dir.absolutePath,
             commit = { file.name },
             discard = { file.delete() },
@@ -398,7 +418,7 @@ class StreamDownloadService : Service() {
             .setProgress(100, percent, total <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, "Cancel", cancelPendingIntent())
+            .addAction(0, "Cancel", cancelIntent)
             .build()
     }
 
@@ -425,13 +445,6 @@ class StreamDownloadService : Service() {
             .setAutoCancel(true)
             .build()
 
-    private fun cancelPendingIntent(): PendingIntent = PendingIntent.getService(
-        this,
-        0,
-        Intent(this, StreamDownloadService::class.java).setAction(ACTION_CANCEL),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
     private fun header(headers: Map<String, List<String>>, name: String): String? =
         headers.entries.firstOrNull { (key, _) -> key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
 
@@ -445,6 +458,9 @@ class StreamDownloadService : Service() {
         }
         return String.format(Locale.US, if (value >= 100) "%.0f %s" else "%.1f %s", value, UNITS[unit])
     }
+
+    private class StorageException(cause: IOException) :
+        Exception(cause.message ?: "The file could not be written", cause)
 
     /** [commit] publishes the file and returns the name it was saved under. */
     private class Output(
