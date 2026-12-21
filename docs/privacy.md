@@ -30,5 +30,6 @@ The streaming server listens on `127.0.0.1:11470` only. It refuses requests whos
 - Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK` (player network wake mode), `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` (a download keeps running after you leave the player) and `POST_NOTIFICATIONS` (download progress; optional, asked on the first download). No location or storage permission.
 - Downloads are saved to `Download/Stremapk` (Android 10+; on Android 8-9 to the app's own external `Download` folder), one at a time. HLS, DASH and live streams cannot be downloaded. A torrent download keeps its swarm active until it finishes or is cancelled.
 - Your Stremio account key and profile live in the WebView's private storage. Cloud backup and device-to-device transfer exclude them ([rules](../android/app/src/main/res/xml/data_extraction_rules.xml)).
+- The player remembers its picture size and subtitle text size in the app's private preferences.
 - Torrent data is cached in the app's private cache, cleared at startup and trimmed to the Settings > Streaming cache size (default 2 GiB) when torrents go idle.
 - Android System WebView keeps its default Safe Browsing and may contact Google services on devices that have them. WebView usage metrics are opted out.

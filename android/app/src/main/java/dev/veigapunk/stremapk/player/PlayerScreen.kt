@@ -1,10 +1,13 @@
 package dev.veigapunk.stremapk.player
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.CaptioningManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,12 +26,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,10 +38,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,15 +67,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -83,6 +95,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R as Media3R
 import androidx.media3.ui.SubtitleView
 import dev.veigapunk.stremapk.R
 import dev.veigapunk.stremapk.download.DownloadState
@@ -96,8 +109,11 @@ private const val CONTROLS_TIMEOUT_MS = 3_500L
 private const val POSITION_POLL_MS = 250L
 private const val NOTICE_MS = 3_000L
 
-private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_HINT_MS = 600L
+
+/** How long the player may be opening a stream before the spinner says what it waits for. */
+private const val OPENING_HINT_MS = 3_000L
+private const val SEEK_STEP_MS = PlayerViewModel.SEEK_STEP_MS
 
 /** [id] makes two equal hints distinct so each double tap restarts the fade timer. */
 private data class SeekHint(val forward: Boolean, val id: Int)
@@ -106,11 +122,13 @@ private data class SeekHint(val forward: Boolean, val id: Int)
 fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
     val ui = vm.ui
     var controlsVisible by rememberSaveable { mutableStateOf(true) }
-    var tracksOpen by rememberSaveable { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
     var scrubbing by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
     var seekHint by remember { mutableStateOf<SeekHint?>(null) }
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityManager.current
+    val touchExploration = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
     // Registered here, not in the controls: they hide after a few seconds of playback and
     // would drop the answer. The download starts whatever the answer; the notification is
     // only how progress shows while the player is gone.
@@ -118,16 +136,26 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
         vm.toggleDownload()
     }
 
-    LaunchedEffect(controlsVisible, ui.playWhenReady, ui.buffering, ui.ended, tracksOpen, scrubbing, interaction) {
-        if (controlsVisible && ui.playWhenReady && !ui.buffering && !ui.ended && !tracksOpen && !scrubbing) {
-            delay(CONTROLS_TIMEOUT_MS)
+    LaunchedEffect(controlsVisible, ui.playWhenReady, ui.buffering, ui.ended, panel, scrubbing, interaction) {
+        if (controlsVisible && ui.playWhenReady && !ui.buffering && !ui.ended && panel == null && !scrubbing) {
+            // A screen reader user cannot tap an empty screen to bring the controls back.
+            if (touchExploration?.isTouchExplorationEnabled == true) return@LaunchedEffect
+            delay(accessibility.timeout(CONTROLS_TIMEOUT_MS, controls = true))
             controlsVisible = false
         }
     }
-    LaunchedEffect(ui.ended) { if (ui.ended) controlsVisible = true }
+    // Paused by a key, a headset or another app: show the way back to playing.
+    LaunchedEffect(ui.playWhenReady, ui.ended) { if (!ui.playWhenReady || ui.ended) controlsVisible = true }
+    LaunchedEffect(vm.keyPresses) {
+        if (vm.keyPresses > 0) {
+            controlsVisible = true
+            interaction++
+        }
+    }
+    LaunchedEffect(ui.error) { if (ui.error != null) panel = null }
     LaunchedEffect(ui.notice) {
         if (ui.notice != null) {
-            delay(NOTICE_MS)
+            delay(accessibility.timeout(NOTICE_MS, controls = false))
             vm.clearNotice()
         }
     }
@@ -137,10 +165,13 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
             seekHint = null
         }
     }
-    BackHandler(enabled = tracksOpen) { tracksOpen = false }
+    BackHandler(enabled = panel != null) { panel = null }
 
     Box(Modifier.fillMaxSize().background(Stremapk.Black)) {
         VideoSurface(vm, liftSubtitles = controlsVisible && ui.error == null)
+        val seek = { deltaMs: Long ->
+            if (vm.seekBy(deltaMs)) seekHint = SeekHint(forward = deltaMs > 0, id = (seekHint?.id ?: 0) + 1)
+        }
         // Single tap toggles the controls; double tap seeks on the outer thirds
         // and toggles playback in the middle.
         Box(
@@ -151,19 +182,20 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                         onDoubleTap = { offset ->
                             val third = size.width / 3f
                             when {
-                                offset.x < third -> {
-                                    vm.seekBy(-SEEK_STEP_MS)
-                                    seekHint = SeekHint(forward = false, id = (seekHint?.id ?: 0) + 1)
-                                }
-                                offset.x > 2 * third -> {
-                                    vm.seekBy(SEEK_STEP_MS)
-                                    seekHint = SeekHint(forward = true, id = (seekHint?.id ?: 0) + 1)
-                                }
+                                offset.x < third -> seek(-SEEK_STEP_MS)
+                                offset.x > 2 * third -> seek(SEEK_STEP_MS)
                                 else -> vm.togglePlay()
                             }
                         },
                         onTap = { controlsVisible = !controlsVisible },
                     )
+                }
+                .semantics {
+                    contentDescription = "Video"
+                    onClick(label = if (controlsVisible) "Hide controls" else "Show controls") {
+                        controlsVisible = !controlsVisible
+                        true
+                    }
                 },
         )
         seekHint?.let { hint ->
@@ -185,6 +217,7 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                 trackColor = Color.Transparent,
                 strokeWidth = 3.dp,
             )
+            if (!ui.started) OpeningHint(isTorrent = vm.payload?.isTorrent == true)
         }
         AnimatedVisibility(
             visible = controlsVisible && ui.error == null,
@@ -195,7 +228,7 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                 vm = vm,
                 ui = ui,
                 onBack = onBack,
-                onOpenTracks = { tracksOpen = true },
+                onOpen = { panel = it },
                 onScrubbing = { scrubbing = it },
                 onInteraction = { interaction++ },
                 onDownload = {
@@ -215,32 +248,78 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
             Text(
                 text = notice,
                 style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 72.dp)
-                    .background(Stremapk.Black.copy(alpha = 0.8f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(top = 72.dp, start = 24.dp, end = 24.dp)
+                    .background(Stremapk.Black.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         ui.error?.let { error ->
             ErrorPane(error = error, onRetry = vm::retry, onBack = onBack)
         }
-        if (tracksOpen) {
-            TracksPanel(
+        when (panel) {
+            PlayerPanel.Subtitles -> SubtitlesPanel(
                 ui = ui,
+                size = vm.subtitleSize,
+                onSize = vm::chooseSubtitleSize,
                 onSelect = { track ->
                     vm.selectText(track)
-                    tracksOpen = false
+                    panel = null
                 },
-                onDismiss = { tracksOpen = false },
+                onDismiss = { panel = null },
             )
+            PlayerPanel.Options -> OptionsPanel(
+                ui = ui,
+                picture = vm.picture,
+                onAudio = vm::selectAudio,
+                onSpeed = vm::chooseSpeed,
+                onPicture = vm::choosePicture,
+                onDismiss = { panel = null },
+            )
+            null -> Unit
         }
+    }
+}
+
+/** [timeoutMs], or longer when the user asked Android for more time to act or read. */
+private fun ComposeAccessibilityManager?.timeout(timeoutMs: Long, controls: Boolean): Long =
+    this?.calculateRecommendedTimeoutMillis(
+        originalTimeoutMillis = timeoutMs,
+        containsIcons = controls,
+        containsText = true,
+        containsControls = controls,
+    ) ?: timeoutMs
+
+/** Under the spinner, once opening a stream takes long enough to wonder whether it works. */
+@Composable
+private fun BoxScope.OpeningHint(isTorrent: Boolean) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(OPENING_HINT_MS)
+        visible = true
+    }
+    if (visible) {
+        Text(
+            text = if (isTorrent) "Looking for peers and the first pieces" else "Waiting for the stream",
+            style = MaterialTheme.typography.bodySmall,
+            color = Stremapk.Dim,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = 96.dp, start = 24.dp, end = 24.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoSurface(vm: PlayerViewModel, liftSubtitles: Boolean) {
+    val picture = vm.picture
+    val subtitleSize = vm.subtitleSize
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
@@ -254,7 +333,6 @@ private fun VideoSurface(vm: PlayerViewModel, liftSubtitles: Boolean) {
                 setShutterBackgroundColor(AndroidColor.BLACK)
                 setBackgroundColor(AndroidColor.BLACK)
                 setKeepContentOnPlayerReset(true)
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 keepScreenOn = true
                 subtitleView?.setStyle(
                     CaptionStyleCompat(
@@ -271,6 +349,10 @@ private fun VideoSurface(vm: PlayerViewModel, liftSubtitles: Boolean) {
         },
         update = { view ->
             view.player = vm.player
+            view.showPicture(picture)
+            view.subtitleView?.setFractionalTextSize(
+                SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * systemCaptionScale(view.context) * subtitleSize.scale,
+            )
             // Keep cues above the seek bar while controls are shown.
             view.subtitleView?.setBottomPaddingFraction(
                 if (liftSubtitles) 0.3f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION,
@@ -280,12 +362,31 @@ private fun VideoSurface(vm: PlayerViewModel, liftSubtitles: Boolean) {
     )
 }
 
+/**
+ * [PictureSize.Fill] crops the video frame, and PlayerView draws subtitles inside that frame,
+ * so they would be cropped too: they move to the overlay, which always matches the screen.
+ */
+@OptIn(UnstableApi::class)
+private fun PlayerView.showPicture(size: PictureSize) {
+    val fill = size == PictureSize.Fill
+    resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+    val subtitles = subtitleView ?: return
+    val home = (if (fill) overlayFrameLayout else findViewById(Media3R.id.exo_content_frame)) ?: return
+    if (subtitles.parent === home) return
+    (subtitles.parent as? ViewGroup)?.removeView(subtitles)
+    home.addView(subtitles)
+}
+
+/** The text size of Android's caption settings, which PlayerView applies until a size is set. */
+private fun systemCaptionScale(context: Context): Float =
+    context.getSystemService(CaptioningManager::class.java)?.takeIf { it.isEnabled }?.fontScale ?: 1f
+
 @Composable
 private fun Controls(
     vm: PlayerViewModel,
     ui: PlaybackUi,
     onBack: () -> Unit,
-    onOpenTracks: () -> Unit,
+    onOpen: (PlayerPanel) -> Unit,
     onScrubbing: (Boolean) -> Unit,
     onInteraction: () -> Unit,
     onDownload: () -> Unit,
@@ -338,29 +439,47 @@ private fun Controls(
             }
         }
 
-        if (!ui.buffering) {
-            IconAction(
-                icon = when {
-                    ui.ended -> R.drawable.ic_player_replay
-                    ui.playWhenReady -> R.drawable.ic_player_pause
-                    else -> R.drawable.ic_player_play
-                },
-                description = when {
-                    ui.ended -> "Replay"
-                    ui.playWhenReady -> "Pause"
-                    else -> "Play"
-                },
-                size = 72.dp,
-                iconSize = 44.dp,
-                // A dark disc keeps the glyph readable over bright frames and title cards.
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.38f), CircleShape),
-                onClick = {
-                    vm.togglePlay()
-                    onInteraction()
-                },
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            val disc = Modifier.background(Color.Black.copy(alpha = 0.38f), CircleShape)
+            val seek = { deltaMs: Long ->
+                vm.seekBy(deltaMs)
+                onInteraction()
+            }
+            // The seek buttons stay while a seek buffers, so that they can be tapped again.
+            if (ui.seekable) {
+                IconAction(R.drawable.ic_player_rewind, "Back 10 seconds", disc, 56.dp, 30.dp) { seek(-SEEK_STEP_MS) }
+            }
+            if (ui.buffering) {
+                Spacer(Modifier.size(72.dp))
+            } else {
+                IconAction(
+                    icon = when {
+                        ui.ended -> R.drawable.ic_player_replay
+                        ui.playWhenReady -> R.drawable.ic_player_pause
+                        else -> R.drawable.ic_player_play
+                    },
+                    description = when {
+                        ui.ended -> "Replay"
+                        ui.playWhenReady -> "Pause"
+                        else -> "Play"
+                    },
+                    size = 72.dp,
+                    iconSize = 44.dp,
+                    // A dark disc keeps the glyph readable over bright frames and title cards.
+                    modifier = disc,
+                    onClick = {
+                        vm.togglePlay()
+                        onInteraction()
+                    },
+                )
+            }
+            if (ui.seekable) {
+                IconAction(R.drawable.ic_player_forward, "Forward 10 seconds", disc, 56.dp, 30.dp) { seek(SEEK_STEP_MS) }
+            }
         }
 
         Column(
@@ -369,7 +488,7 @@ private fun Controls(
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
                 .windowInsetsPadding(WindowInsets.displayCutout)
-                .padding(start = 20.dp, end = 12.dp, top = 28.dp, bottom = 8.dp),
+                .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         ) {
             SeekBar(
                 positionMs = shownPosition,
@@ -386,18 +505,22 @@ private fun Controls(
                 },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TimeLabel(positionMs = shownPosition, durationMs = ui.durationMs)
-                Spacer(Modifier.weight(1f))
-                if (running != null && running.total > 0) {
+                TimeLabel(shownPosition, ui.durationMs, ui.live, Modifier.weight(1f))
+                val percent = running?.takeIf { it.total > 0 }?.let { (it.bytes * 100 / it.total).coerceIn(0, 100) }
+                if (percent != null) {
                     Text(
-                        text = "${(running.bytes * 100 / running.total).coerceIn(0, 100)}%",
+                        text = "$percent%",
                         style = MaterialTheme.typography.bodySmall,
                         color = Stremapk.ColdWhite,
                     )
                 }
                 IconAction(
                     icon = R.drawable.ic_player_download,
-                    description = "Download",
+                    description = when {
+                        !ui.downloadable -> "Download, not available for this stream"
+                        running != null -> "Downloading" + percent?.let { ", $it percent" }.orEmpty()
+                        else -> "Download"
+                    },
                     tint = when {
                         !ui.downloadable -> Stremapk.Dim
                         running != null -> Stremapk.Accent
@@ -412,7 +535,13 @@ private fun Controls(
                     icon = R.drawable.ic_player_subtitles,
                     description = "Subtitles",
                     tint = if (ui.subtitlesOff) Stremapk.Dim else Stremapk.ColdWhite,
-                    onClick = onOpenTracks,
+                    onClick = { onOpen(PlayerPanel.Subtitles) },
+                )
+                IconAction(
+                    icon = R.drawable.ic_player_options,
+                    description = "Audio, speed and picture",
+                    tint = if (ui.speed == 1f) Stremapk.ColdWhite else Stremapk.Accent,
+                    onClick = { onOpen(PlayerPanel.Options) },
                 )
             }
         }
@@ -421,12 +550,15 @@ private fun Controls(
 
 /** Elapsed and total time; recomposes when the shown second changes, not on every poll. */
 @Composable
-private fun TimeLabel(positionMs: () -> Long, durationMs: Long) {
+private fun TimeLabel(positionMs: () -> Long, durationMs: Long, live: Boolean, modifier: Modifier) {
     val elapsed by remember(positionMs) { derivedStateOf { formatTime(positionMs()) } }
     Text(
-        text = "$elapsed / " + if (durationMs > 0) formatTime(durationMs) else "--:--",
+        text = if (live) "LIVE" else "$elapsed / " + if (durationMs > 0) formatTime(durationMs) else "--:--",
         style = MaterialTheme.typography.bodySmall,
         color = Stremapk.ColdWhite,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
     )
 }
 
@@ -446,11 +578,28 @@ private fun SeekBar(
     var dragging by remember { mutableStateOf(false) }
     var width by remember { mutableFloatStateOf(1f) }
     fun fraction(x: Float) = (x / width).coerceIn(0f, 1f)
+    // Whole percents: a screen reader focused on the bar would otherwise hear every poll.
+    val percent by remember(positionMs, durationMs) {
+        derivedStateOf { if (durationMs > 0) (positionMs() * 100 / durationMs).toInt().coerceIn(0, 100) else 0 }
+    }
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(48.dp)
+            .semantics {
+                contentDescription = "Position"
+                if (enabled) {
+                    stateDescription = "${formatTime(durationMs * percent / 100)} of ${formatTime(durationMs)}"
+                    progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+                    setProgress { target ->
+                        onSeek((target.coerceIn(0f, 1f) * durationMs).toLong())
+                        true
+                    }
+                } else {
+                    disabled()
+                }
+            }
             .pointerInput(enabled, durationMs) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -504,9 +653,19 @@ private fun BoxScope.ErrorPane(error: PlaybackError, onRetry: () -> Unit, onBack
         modifier = Modifier
             .align(Alignment.Center)
             .widthIn(max = 460.dp)
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.displayCutout)
             .padding(24.dp),
     ) {
-        Text("PLAYBACK FAILED", style = Stremapk.Caps, color = Stremapk.Accent)
+        Text(
+            text = "PLAYBACK FAILED",
+            style = Stremapk.Caps,
+            color = Stremapk.Accent,
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
         Spacer(Modifier.height(12.dp))
         Text(
             text = error.message,
@@ -519,93 +678,6 @@ private fun BoxScope.ErrorPane(error: PlaybackError, onRetry: () -> Unit, onBack
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("RETRY", primary = true, onClick = onRetry)
             PillButton("BACK", primary = false, onClick = onBack)
-        }
-    }
-}
-
-@Composable
-private fun TracksPanel(ui: PlaybackUi, onSelect: (TextTrack?) -> Unit, onDismiss: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-        )
-        // Lazy: OpenSubtitles returns up to PlayerPayload.MAX_SUBTITLES rows.
-        LazyColumn(
-            contentPadding = PaddingValues(vertical = 16.dp),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .widthIn(min = 240.dp, max = 340.dp)
-                .background(Stremapk.Black)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .windowInsetsPadding(WindowInsets.displayCutout),
-        ) {
-            item {
-                SectionLabel("SUBTITLES")
-                TrackRow("Off", null, ui.subtitlesOff) { onSelect(null) }
-            }
-            tracks("EMBEDDED", ui.embedded, onSelect)
-            tracks("EXTERNAL", ui.externals, onSelect)
-            if (ui.embedded.isEmpty() && ui.externals.isEmpty()) {
-                item {
-                    Text(
-                        text = "No subtitle tracks",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Stremapk.Dim,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.tracks(label: String, tracks: List<TextTrack>, onSelect: (TextTrack?) -> Unit) {
-    if (tracks.isEmpty()) return
-    item { SectionLabel(label) }
-    items(tracks) { track -> TrackRow(track.label, track.detail, track.selected) { onSelect(track) } }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = Stremapk.Caps.copy(fontSize = 11.sp),
-        color = Stremapk.Dim,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
-    )
-}
-
-@Composable
-private fun TrackRow(label: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-    ) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .background(if (selected) Stremapk.Accent else Stremapk.Dim.copy(alpha = 0.3f), CircleShape),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                color = if (selected) Stremapk.ColdWhite else Stremapk.ColdWhite.copy(alpha = 0.8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            detail?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Stremapk.Dim, maxLines = 1)
-            }
         }
     }
 }
