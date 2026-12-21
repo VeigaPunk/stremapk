@@ -45,7 +45,7 @@ cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
 ## Code and resource shrinking
 
-The release build runs R8 and the resource shrinker; the debug build does not, so a missing keep rule shows only in a release APK. Names are not obfuscated. [`proguard-rules.pro`](../android/app/proguard-rules.pro) holds the rules for the JavaScript bridge and libtorrent4j's JNI callbacks and explains each. After a dependency change, check on a release build that the web app loads, a torrent, an HLS and a DASH stream play, a subtitle can be picked and a download finishes.
+The release build runs R8 and the resource shrinker; the debug build does not, so a missing keep rule shows only in a release APK. Names are not obfuscated. [`proguard-rules.pro`](../android/app/proguard-rules.pro) holds the rules for the JavaScript bridge and libtorrent4j's JNI callbacks and explains each. `scripts/check-shrunk-apk.py [APK]` (needs `readelf`) fails when a class or member that the manifest, JavaScript, JNI or reflection looks up by name is missing from a release APK; it reads the APK and runs nothing. After a dependency change, run it and check on a release build that the web app loads, a torrent, an HLS and a DASH stream play, a subtitle can be picked and a download finishes.
 
 ## Unsigned build
 
@@ -66,7 +66,7 @@ It writes `Stremapk-<version>-source.tar.gz` from the committed tree (not uncomm
 ## Release
 
 1. Set `versionName` and `versionCode` in `android/app/build.gradle.kts`, commit and tag `v<version>`.
-2. Build with the release key in `android/keystore.properties` (the key that signed 0.1.0) and check it with `apksigner verify --print-certs`.
+2. Build with the release key in `android/keystore.properties` (the key that signed 0.1.0) and check it with `apksigner verify --print-certs` and `scripts/check-shrunk-apk.py`.
 3. In `dist/`: copy the APK as `Stremapk-<version>.apk` (one APK with all three ABIs) and run `sha256sum Stremapk-<version>.apk > SHA256SUMS.txt`.
 4. Create a normal (not pre-release) GitHub release for the tag in the private repository with exactly those two files.
 
