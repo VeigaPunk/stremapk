@@ -43,6 +43,10 @@ Tests and the debug variant, after the web bundle exists:
 cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
+## Code and resource shrinking
+
+The release build runs R8 and the resource shrinker; the debug build does not, so a missing keep rule shows only in a release APK. Names are not obfuscated. [`proguard-rules.pro`](../android/app/proguard-rules.pro) holds the rules for the JavaScript bridge and libtorrent4j's JNI callbacks and explains each. After a dependency change, check on a release build that the web app loads, a torrent, an HLS and a DASH stream play, a subtitle can be picked and a download finishes.
+
 ## Unsigned build
 
 `scripts/build-from-source.sh -PunsignedRelease=true` (or `./gradlew -PunsignedRelease=true :app:assembleRelease`) writes `app-release-unsigned.apk` and needs no key. Use it to compare builds: compare unsigned APKs from the same revision and tools.
