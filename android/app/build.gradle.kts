@@ -74,6 +74,9 @@ android {
     }
 
     packaging {
+        // One APK carries three ABIs of a 14-16 MB library. Compressed, it downloads at about
+        // half the size, and a device unpacks only its own ABI instead of storing all three.
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/INDEX.LIST"
