@@ -12,7 +12,9 @@ An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or 
 
 ## Install
 
-On the phone, open <https://github.com/VeigaPunk/stremapk/releases/latest>, download `Stremapk-0.5.0.apk`, open it and allow the install. Android 8.0 or newer. It is signed with the same key as earlier releases, so it installs over them and keeps your data.
+On the phone, open the 0.5.0 release page, download `Stremapk-0.5.0.apk`, open it and allow the install. Android 8.0 or newer.
+
+**Coming from 0.4.1 or older:** this release is signed with a new key, so Android will not install it over an older copy. Uninstall the old app first. That removes its data on the phone, including downloads and guest-mode library.
 
 The release has two files: the APK and `SHA256SUMS.txt`.
 
