@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2023 Smart code 203358507
-// Modified for Stremapk on 2026-11-29: mounts AutoInstallTorrentio; the interface
-// language no longer follows the profile setting (English only). GPL-2.0.
+// Modified for Stremapk on 2026-11-29: English-only interface;
+// on 2026-12-28: mounts the opt-in TorrentioPrompt. GPL-2.0.
 
 require('spatial-navigation-polyfill');
 const React = require('react');
@@ -13,7 +13,7 @@ const { FullscreenProvider, ToastProvider, TooltipProvider, ShortcutsProvider, D
 const ServicesToaster = require('./ServicesToaster');
 const SearchParamsHandler = require('./SearchParamsHandler');
 const DeepLinkHandler = require('./DeepLinkHandler');
-const AutoInstallTorrentio = require('./AutoInstallTorrentio');
+const TorrentioPrompt = require('./TorrentioPrompt');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
 const { default: UpdaterBanner } = require('./UpdaterBanner');
 const { default: ShortcutsModal } = require('./ShortcutsModal');
@@ -180,7 +180,7 @@ const App = () => {
                                     <ServicesToaster />
                                     <SearchParamsHandler />
                                     <DeepLinkHandler />
-                                    <AutoInstallTorrentio />
+                                    <TorrentioPrompt />
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />
                                     <ProtectedRoutes />

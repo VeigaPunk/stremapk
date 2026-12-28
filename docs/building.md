@@ -12,8 +12,6 @@ Linux with Bash, Git, GNU coreutils and tar, gzip, rsync and Python 3.12+, plus:
 
 ## From a clean clone to an installed APK
 
-The repository is private; clone it with an account that can read it.
-
 ```sh
 git clone https://github.com/VeigaPunk/stremapk.git
 cd stremapk
@@ -68,6 +66,6 @@ It writes `Stremapk-<version>-source.tar.gz` from the committed tree (not uncomm
 1. Set `versionName` and `versionCode` in `android/app/build.gradle.kts`, commit and tag `v<version>`.
 2. Build with the release key in `android/keystore.properties` (the key that signed 0.1.0) and check it with `apksigner verify --print-certs` and `scripts/check-shrunk-apk.py`.
 3. In `dist/`: copy the APK as `Stremapk-<version>.apk` (one APK with all three ABIs) and run `sha256sum Stremapk-<version>.apk > SHA256SUMS.txt`.
-4. Create a normal (not pre-release) GitHub release for the tag in the private repository with exactly those two files.
+4. Create a normal (not pre-release) GitHub release for the tag with exactly those two files.
 
 The signing key and its passwords never go into the repository.

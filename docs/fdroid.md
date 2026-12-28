@@ -13,11 +13,7 @@ cp fdroid/srclibs/*.yml "$F/srclibs/"
 (cd "$F" && fdroid readmeta && fdroid lint dev.veigapunk.stremapk)
 ```
 
-The recipe cannot run while this repository is private: F-Droid's build server clones `Repo:` anonymously, and the [Inclusion Policy](https://f-droid.org/docs/Inclusion_Policy/) requires publicly accessible source.
-
 ## Criteria the app does not meet today
 
-- **Public source.** The repository and its tags are private.
-- **Addon consent.** The [Inclusion Policy](https://f-droid.org/docs/Inclusion_Policy/) forbids downloading add-ons without explicit opt-in consent, and [Stremio's terms §1.3](https://www.stremio.com/tos) say users must install community addons manually; Stremapk installs Torrentio automatically on first run. This is the owner's decision for this private build.
 - **License compatibility.** The APK combines GPL-2.0-only code with Apache-2.0 libraries, which is unresolved ([licensing](licensing.md#open-question-gpl-20-only-with-apache-20)).
 - **Not verified:** a build on F-Droid's build server with its scanner (the build needs Rust, wasm-pack, Binaryen, Node and pnpm provisioned), three months of maintenance, and reproducible builds.

@@ -132,7 +132,7 @@ const Help = ({ streamingServer }: Props) => {
                     rowId={'privacyAddons'}
                     variant={'thin'}
                     label={'Addons'}
-                    description={'Addons receive the requests you make through them. Torrentio, a community addon, is installed automatically; you can remove it under Addons.'}
+                    description={'Addons receive the requests you make through them. Torrentio, a community addon, is added only if you accept the offer; you can remove it under Addons.'}
                 />
                 <Row
                     rowId={'privacyTorrents'}

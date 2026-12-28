@@ -25,4 +25,4 @@ The FSF considers Apache-2.0 [not compatible with GPL version 2](https://www.gnu
 
 ## Distribution
 
-Builds are private. The APK is attached to a release in the private repository [VeigaPunk/stremapk](https://github.com/VeigaPunk/stremapk/releases) for the owner's own devices and is not distributed to anyone else. The GPL lets anyone run and modify the program; its source obligations apply when copies are distributed ([FSF FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic)). If builds are ever given to others, offer the matching source with them: `scripts/make-source-archive.sh` packages the project, the pinned Stremio Web and core trees and the dependency sources ([building](building.md#optional-source-archive)).
+From 0.5.1 the source and the APK are public at [VeigaPunk/stremapk](https://github.com/VeigaPunk/stremapk/releases). The owner chose to publish with the question above still open. The matching source for a release is its tag, which pins the Stremio Web and core revisions; `scripts/make-source-archive.sh` also packages them with the dependency sources ([building](building.md#optional-source-archive)).

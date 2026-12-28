@@ -141,15 +141,13 @@ screen is open.
   only; the remote HTTPS endpoint, remote URL, caching drive and transcoding
   profile rows and their search entries are removed, because this server is
   loopback-only and has no transcoder.
-- Install Torrentio automatically once per account (`src/App/AutoInstallTorrentio.js`,
-  mounted in `src/App/App.js`) after the core profile is ready, by fetching
-  `https://torrentio.strem.fun/manifest.json` and dispatching `InstallAddon`.
-  It is skipped when an addon with a transport URL on `torrentio.strem.fun` or id
-  `com.stremio.torrentio.addon` is present. Once Torrentio has been seen installed
-  for an account (`localStorage` `stremapk.torrentio.seen.<account>`), a later
-  uninstall is respected; a choice recorded by the 0.2.0 prompt
-  (`stremapk.torrentio.choice.<account>`, install or decline) counts the same.
-  Failures are only logged; at most two attempts are made per account per app run.
+- Offer Torrentio once per account on the Board (`src/App/TorrentioPrompt.js`,
+  mounted in `src/App/App.js`). Nothing is fetched from `torrentio.strem.fun` and
+  nothing is installed until the user taps Install; that fetches
+  `https://torrentio.strem.fun/manifest.json` and dispatches `InstallAddon`.
+  The answer is kept in `localStorage` as `stremapk.torrentio.choice.<account>`.
+  An installed Torrentio, or a `stremapk.torrentio.seen.<account>` left by a
+  version that installed it automatically, also suppresses the offer.
 - Theme is appended via `src/App/styles.less` or an imported `theme.less`; font
   files live in `src/assets/fonts/` and the APK web assets.
 - Do not change core logic, addon protocol, or the bridge contract.
