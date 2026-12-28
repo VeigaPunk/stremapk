@@ -41,7 +41,7 @@ so the web `/player` route is replaced by a bridge that launches
 - Catalog/meta/stream transport: addons, over HTTPS from the WebView.
 - Torrent transport and file serving: `server/` only.
 - Playback UI/decode: `player/` only.
-- Theme, player-route bridge and the automatic Torrentio install: `web/overlay/` only.
+- Theme, player-route bridge and the opt-in Torrentio offer: `web/overlay/` only.
 
 ## Licensing
 

@@ -4,9 +4,9 @@ An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or 
 
 ## Download
 
-**[Download the latest APK](https://github.com/VeigaPunk/stremapk/raw/downloads/Stremapk-0.5.0.apk)**
+**[Download the latest APK](https://github.com/VeigaPunk/stremapk/raw/downloads/Stremapk-0.5.1.apk)**
 
-Tap the link on your phone, signed in to GitHub because this repository is private, then open the file and allow the install. It needs Android 8.0 or newer. The checksum is on the [`downloads` branch](https://github.com/VeigaPunk/stremapk/tree/downloads).
+Tap the link on your phone, then open the file and allow the install. It needs Android 8.0 or newer. The checksum is on the [`downloads` branch](https://github.com/VeigaPunk/stremapk/tree/downloads).
 
 ## How it works
 
@@ -16,7 +16,7 @@ Tap the link on your phone, signed in to GitHub because this repository is priva
 - In the player you can pick the audio track and subtitles, set the subtitle size and playback speed, and fill the screen.
 - The player's download button saves the video you are watching to the phone's `Download/Stremapk` folder.
 - Torrent streams are handled by a small torrent engine inside the app, so nothing else has to be installed.
-- No films or series are included. Torrentio, a community addon, is installed automatically on first run; you can remove it under Addons.
+- No films or series are included. Torrentio, a community addon, is offered once and added only if you accept. Use only sources you have permission to access and share.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 # Privacy and network behavior
 
-What Stremapk 0.5.0 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
+What Stremapk 0.5.1 contacts, and when. Stremapk has no servers of its own. These are findings from the source at the pinned revisions, not a packet capture.
 
 ## Who the app talks to
 
@@ -10,7 +10,7 @@ What Stremapk 0.5.0 contacts, and when. Stremapk has no servers of its own. Thes
 | Stremio API, `POST /api/events` | Every 30 seconds while signed in, if events are queued | Usage events linked to your account and installation: navigation, addon installs and removals, library and playback state. Source: [env.rs](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/stremio-core-web/src/env.rs#L73-L253), [analytics.rs](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/src/analytics.rs#L90-L170). |
 | Stremio API, `/config`, `/api/getGeo`, `/api/configEvents` | Signed in or guest | Remote configuration, and events when a Stremio notification or experiment is shown or used. Source: [update_remote_config.rs](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/src/models/ctx/update_remote_config.rs#L273-L419). |
 | Stremio API, `POST /api/seekLog` | Signed in or guest, for some series episodes after seeking | Video hash, item ID, hashed stream name, duration and seek intervals. Source: [player.rs](https://github.com/Stremio/stremio-core/blob/9d3dee7f58f5a8931039d220a27c4590769231c8/src/models/player.rs#L1628-L1694). |
-| Torrentio, `torrentio.strem.fun` | **First run, without a prompt:** the app downloads `https://torrentio.strem.fun/manifest.json` and installs the addon. After that, whenever you open a title. | The manifest request, then the type and ID of each title you open. When signed in, the installed addon is synced to your Stremio account. Torrentio is a community addon, not part of Stremio or Stremapk. |
+| Torrentio, `torrentio.strem.fun` | Only if you accept the one-time offer or add it yourself: the app downloads `https://torrentio.strem.fun/manifest.json` and installs the addon. After that, whenever you open a title. | The manifest request, then the type and ID of each title you open. When signed in, the installed addon is synced to your Stremio account. Torrentio is a community addon, not part of Stremio or Stremapk. |
 | Other addons | When you browse or open a title | The catalog, search and stream requests you make through that addon. |
 | Stream and subtitle hosts | When you play a stream | The native player requests the stream you picked (with its HLS/DASH segments) and at most one external subtitle at a time, with the User-Agent `Stremapk/<version>`. The Download button requests the same stream URL again, with the same headers, to save it. |
 | BitTorrent trackers, DHT nodes and peers | The BitTorrent session and its DHT start with the app; trackers and peers of a torrent are contacted while you play it. | Your IP address, and for a torrent you play its info-hash. Pieces may be uploaded to peers, without a rate cap, while the stream is in use and for about 15 seconds after. |
