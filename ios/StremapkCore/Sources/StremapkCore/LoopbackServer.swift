@@ -41,6 +41,8 @@ public final class LoopbackServer {
     private let lock = NSLock()
     private var settings: ServerSettings
     private var listener: Int32 = -1
+    /// Closing this end of a pipe tells the accept thread to finish.
+    private var waker: Int32 = -1
     private var generation = 0
     private var clients: [ObjectIdentifier: Connection] = [:]
     private var housekeeping: Thread?
@@ -78,10 +80,20 @@ public final class LoopbackServer {
             close(fd)
             return error == EADDRINUSE ? "Port \(StreamServer.port) is in use by another app" : "Port \(StreamServer.port): error \(error)"
         }
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else {
+            let error = errno
+            close(fd)
+            return "No pipe (\(error))"
+        }
+        let woken = ends[0]
+        // poll() may name a connection that is gone again; accept() must not wait for the next one.
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         listener = fd
+        waker = ends[1]
         generation += 1
         let mine = generation
-        Thread.detachNewThread { [weak self] in Self.accept(on: fd) { self?.adopt($0) ?? false } finished: { self?.ended(mine) } }
+        Thread.detachNewThread { [weak self] in Self.accept(on: fd, until: woken) { self?.adopt($0) ?? false } finished: { self?.ended(mine) } }
         if housekeeping == nil {
             let thread = Thread { [weak self] in
                 while let self, !Thread.current.isCancelled {
@@ -123,18 +135,25 @@ public final class LoopbackServer {
 
     private func stopListening() {
         lock.lock()
-        let fd = listener
+        let end = waker
         listener = -1
+        waker = -1
         generation += 1
         lock.unlock()
-        // Wakes accept(); the accept thread closes the descriptor.
-        if fd >= 0 { shutdown(fd, Int32(SHUT_RDWR)) }
+        // The accept thread closes the port. (shutdown() on a listening socket does nothing on Apple's systems.)
+        if end >= 0 { close(end) }
     }
 
     private func ended(_ mine: Int) {
         lock.lock()
-        if generation == mine { listener = -1 }
+        var end: Int32 = -1
+        if generation == mine {
+            end = waker
+            listener = -1
+            waker = -1
+        }
         lock.unlock()
+        if end >= 0 { close(end) }
     }
 
     private static var address: sockaddr_in {
@@ -174,20 +193,26 @@ public final class LoopbackServer {
         return recv(fd, &byte, 1, 0) == 1
     }
 
-    private static func accept(on fd: Int32, adopt: (Int32) -> Bool, finished: () -> Void) {
+    private static func accept(on fd: Int32, until woken: Int32, adopt: (Int32) -> Bool, finished: () -> Void) {
         while true {
+            var waiting = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0), pollfd(fd: woken, events: Int16(POLLIN), revents: 0)]
+            if poll(&waiting, 2, -1) < 0 { if errno == EINTR { continue } else { break } }
+            if waiting[1].revents != 0 || waiting[0].revents & Int16(POLLNVAL) != 0 { break }
             #if canImport(Darwin)
             let client = Darwin.accept(fd, nil, nil)
             #else
             let client = Glibc.accept(fd, nil, nil)
             #endif
             if client >= 0 {
+                // Apple's systems hand the listener's own waiting style down.
+                _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
                 if !adopt(client) { close(client) }
-            } else if errno != EINTR && errno != ECONNABORTED {
+            } else if errno != EINTR && errno != ECONNABORTED && errno != EAGAIN {
                 break
             }
         }
         close(fd)
+        close(woken)
         finished()
     }
 
