@@ -10,6 +10,10 @@ An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or 
 
 Tap the link on your phone, then open the file and allow the install. It needs Android 8.0 or newer. The checksum is on the [`downloads` branch](https://github.com/VeigaPunk/stremapk/tree/downloads).
 
+## iPhone and iPad
+
+[`ios/`](ios) holds an iPhone app (iOS 16 or newer) around the same web interface and the same torrent library, with VLC's player. The `iOS` workflow builds an unsigned IPA to sideload with SideStore, AltStore or Sideloadly. Saved videos are in the Files app under Stremapk. Two things differ from Android: iOS stops the app soon after you leave it, so playback pauses and unfinished downloads stop, and torrents reach only UDP and plain HTTP trackers, not HTTPS ones.
+
 ## How it works
 
 - The interface is Stremio's own web app, bundled inside the APK and shown full screen. It is in English only.
