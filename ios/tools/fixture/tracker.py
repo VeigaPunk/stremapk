@@ -25,7 +25,8 @@ class Tracker(BaseHTTPRequestHandler):
                 peers.discard(int(got["port"]))
             else:
                 peers.add(int(got["port"]))
-            packed = b"".join(b"\x7f\x00\x00\x01" + port.to_bytes(2, "big") for port in peers)
+            # Not the asker: an engine keeps one peer for each address, and here all share one.
+            packed = b"".join(b"\x7f\x00\x00\x01" + port.to_bytes(2, "big") for port in peers if port != int(got["port"]))
         body = b"d8:intervali2e12:min intervali1e5:peers%d:%be" % (len(packed), packed)
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))

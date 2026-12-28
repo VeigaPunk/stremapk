@@ -7,12 +7,14 @@
 #include "torrent_engine.h"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -34,7 +36,12 @@ namespace {
 int seed(std::string dir, char const *tracker) {
     while (dir.size() > 1 && dir.back() == '/') dir.pop_back();
     lt::file_storage files;
-    lt::add_files(files, dir);
+    // In the order of their names: the system lists a folder in whatever order it likes.
+    std::set<std::filesystem::path> found;
+    for (auto const &item : std::filesystem::directory_iterator(dir)) found.insert(item.path());
+    for (auto const &file : found) {
+        files.add_file((std::filesystem::path(dir).filename() / file.filename()).string(), std::int64_t(std::filesystem::file_size(file)));
+    }
     lt::create_torrent torrent(files, 0, lt::create_torrent::v1_only);
     torrent.add_tracker(tracker);
     std::string const parent = std::filesystem::path(dir).parent_path().string();
