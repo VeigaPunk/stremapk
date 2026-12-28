@@ -56,12 +56,12 @@ jobs:
           HEADER_SOURCE=http://$host:8792 swift test --package-path StremapkCore 2>&1 | tail -n 40
           kill $server
           wait $built
-          tools/test-engine.sh "$RUNNER_TEMP/engine_test"
+          bash tools/test-engine.sh "$RUNNER_TEMP/engine_test"
 
       - name: Web interface and native libraries
         run: |
-          tools/fetch-web.sh & web=$!
-          tools/build-deps.sh
+          bash tools/fetch-web.sh & web=$!
+          bash tools/build-deps.sh
           wait $web
 
       - name: Generate the Xcode project
