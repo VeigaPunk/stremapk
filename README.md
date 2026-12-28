@@ -2,6 +2,8 @@
 
 An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio. The official apps are at <https://www.stremio.com/downloads>.
 
+[![Stremapk: the Sintel page and the native player](docs/showcase/card.png)](docs/showcase/README.md)
+
 ## Download
 
 **[Download the latest APK](https://github.com/VeigaPunk/stremapk/raw/downloads/Stremapk-0.5.1.apk)**
