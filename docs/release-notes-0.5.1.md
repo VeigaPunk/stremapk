@@ -7,6 +7,7 @@ The first public release.
 ## What changed since 0.5.0
 
 - Torrentio, a third-party community addon, is no longer installed automatically. The app offers it once, and nothing is contacted or added unless you tap Install. If you already have it, it stays.
+- The account button is no longer cut off on phones narrower than 400 px, such as 360 px and 393 px ones.
 
 ## Install
 
