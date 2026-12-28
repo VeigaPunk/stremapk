@@ -3,7 +3,7 @@ import XCTest
 @testable import StremapkCore
 
 final class ProtocolTests: XCTestCase {
-    private let hash = String(repeating: "A4", count: 20)
+    private let sample = String(repeating: "A4", count: 20)
 
     private func code(_ body: () throws -> Void) -> Int? {
         do { try body(); return nil } catch { return (error as? HTTPFailure)?.code }
@@ -29,16 +29,16 @@ final class ProtocolTests: XCTestCase {
     }
 
     func testTorrentPaths() throws {
-        let query = "tr=tracker%3Ahttps%3A%2F%2Fexample.org%2Fa%3Fx%3D1%26y%3D2&tr=udp://t.example:123/announce&tr=dht:\(hash)&f=Episode+2&f=1080p"
+        let query = "tr=tracker%3Ahttps%3A%2F%2Fexample.org%2Fa%3Fx%3D1%26y%3D2&tr=udp://t.example:123/announce&tr=dht:\(sample)&f=Episode+2&f=1080p"
         XCTAssertEqual(
-            try parseTorrentPath("/\(hash)/-1/display%20name.mp4", query: query),
-            TorrentPath(hash: hash.lowercased(), index: -1, trackers: ["https://example.org/a?x=1&y=2", "udp://t.example:123/announce"], includes: ["Episode 2", "1080p"])
+            try parseTorrentPath("/\(sample)/-1/display%20name.mp4", query: query),
+            TorrentPath(hash: sample.lowercased(), index: -1, trackers: ["https://example.org/a?x=1&y=2", "udp://t.example:123/announce"], includes: ["Episode 2", "1080p"])
         )
-        XCTAssertEqual(try parseTorrentPath("/\(hash)/2", query: ""), TorrentPath(hash: hash.lowercased(), index: 2, trackers: [], includes: []))
+        XCTAssertEqual(try parseTorrentPath("/\(sample)/2", query: ""), TorrentPath(hash: sample.lowercased(), index: 2, trackers: [], includes: []))
         let base32 = "AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT"
         XCTAssertEqual(try parseTorrentPath("/\(base32)/1", query: nil).hash, "000102030405060708090a0b0c0d0e0f10111213")
         XCTAssertEqual(hexInfoHash(base32.lowercased()), hexInfoHash(base32))
-        for path in ["/wrong/0", "/\(hash)/-2", "/\(hash)/0/name/extra", "/\(hash)/2147483648", "/\(hash)/%2e%2e", "/\(hash)/", "/\(hash)/x", "/\(hash)00/0", "/\(hash)/0/stats.json"] {
+        for path in ["/wrong/0", "/\(sample)/-2", "/\(sample)/0/name/extra", "/\(sample)/2147483648", "/\(sample)/%2e%2e", "/\(sample)/", "/\(sample)/x", "/\(sample)00/0", "/\(sample)/0/stats.json"] {
             XCTAssertThrowsError(try parseTorrentPath(path, query: nil), path)
         }
     }

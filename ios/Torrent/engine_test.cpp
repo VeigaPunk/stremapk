@@ -18,7 +18,6 @@
 #include <vector>
 
 #include <libtorrent/create_torrent.hpp>
-#include <libtorrent/hex.hpp>
 #include <libtorrent/session.hpp>
 #include <libtorrent/settings_pack.hpp>
 #include <libtorrent/torrent_flags.hpp>
@@ -55,7 +54,8 @@ int seed(std::string dir, char const *tracker) {
     params.ti = std::make_shared<lt::torrent_info>(encoded, lt::from_span);
     params.save_path = parent;
     params.flags = lt::torrent_flags::seed_mode;
-    std::printf("%s\n", lt::aux::to_hex(params.ti->info_hashes().v1).c_str());
+    for (unsigned char byte : params.ti->info_hashes().v1.to_string()) std::printf("%02x", byte);
+    std::printf("\n");
     std::fflush(stdout);
     auto handle = session.add_torrent(params);
     while (true) std::this_thread::sleep_for(std::chrono::seconds(60));
