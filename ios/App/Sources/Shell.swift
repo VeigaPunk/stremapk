@@ -44,7 +44,7 @@ final class Shell: NSObject, ObservableObject {
         web.allowsBackForwardNavigationGestures = true
         web.accessibilityIdentifier = "web"
         #if DEBUG
-        web.isInspectable = true
+        if #available(iOS 16.4, *) { web.isInspectable = true }
         let arguments = UserDefaults.standard
         if let hash = arguments.string(forKey: "openHash") { pendingHash = hash }
         #endif
