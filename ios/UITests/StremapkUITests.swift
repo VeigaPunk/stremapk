@@ -53,6 +53,21 @@ final class StremapkUITests: XCTestCase {
         XCTFail("the controls did not come back", line: line)
     }
 
+    /// Jumps to a part of the film. It is paused for that, so that the controls stay.
+    private func jump(to part: CGFloat, line: UInt = #line) {
+        for _ in 0..<4 {
+            controls(line: line)
+            let pause = app.buttons["Pause"].firstMatch
+            if app.buttons["Play"].firstMatch.exists { break }
+            if pause.exists, pause.isHittable { pause.tap() }
+            if app.buttons["Play"].waitForExistence(timeout: 2) { break }
+        }
+        let bar = app.otherElements["seek"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), "no seek bar", line: line)
+        bar.coordinate(withNormalizedOffset: CGVector(dx: part, dy: 0.5)).tap()
+        button("Play", line: line).tap()
+    }
+
     /// Seconds played, from the clock under the seek bar.
     private func clock(line: UInt = #line) -> Int {
         controls(line: line)
@@ -161,8 +176,7 @@ final class StremapkUITests: XCTestCase {
         shot("25-inside-subtitle")
 
         // Near the end: the page hears that it is over, and the film can start again.
-        controls()
-        app.otherElements["seek"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        jump(to: 0.97)
         XCTAssertTrue(app.buttons["Replay"].waitForExistence(timeout: 40), "it does not end")
         shot("26-ended")
         app.buttons["Replay"].tap()
@@ -203,8 +217,7 @@ final class StremapkUITests: XCTestCase {
         openStream("Torrent")
         plays()
         shot("40-torrent")
-        controls()
-        app.otherElements["seek"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        jump(to: 0.6)
         plays(from: 32)
         controls()
         button("Download").tap()

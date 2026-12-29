@@ -70,6 +70,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var closed = false
     private var movedAt = Date()
     private var lastTime: Int32 = -1
+    private var stale: Int32?
     private var reportedAt = Date()
     private var confirmArmed = false
     private var noticeEnds = Date.distantFuture
@@ -120,6 +121,7 @@ final class PlayerModel: NSObject, ObservableObject {
         attached = [:]
         attaching = nil
         lastTime = -1
+        stale = nil
         movedAt = Date()
         player.media = media
         player.play()
@@ -170,7 +172,9 @@ final class PlayerModel: NSObject, ObservableObject {
             if !ended { finish() }
             return
         }
-        if now != lastTime {
+        // After a jump the player goes on naming the old time until the next picture plays, for good while paused.
+        if now != stale { stale = nil }
+        if now != lastTime, stale == nil {
             lastTime = now
             movedAt = Date()
             if now > 0 {
@@ -291,6 +295,7 @@ final class PlayerModel: NSObject, ObservableObject {
             player.stop()
             open(at: target)
         } else {
+            stale = stale ?? player.time.intValue
             player.time = VLCTime(int: Int32(clamping: target))
         }
         position = target
