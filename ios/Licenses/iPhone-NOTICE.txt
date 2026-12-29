@@ -1,0 +1,10 @@
+Stremapk for iPhone is an unofficial iPhone port of Stremio Web. Not affiliated with, sponsored by or endorsed by Stremio.
+
+It shows the same web interface and core as the Android app 0.5.1 (NOTICE.txt). Where NOTICE.txt speaks of Android libraries, this app has these instead:
+
+- MobileVLCKit 3.7.5 with libVLC and the libraries in it (FFmpeg, libass, FreeType and others), LGPL version 2.1 or later: VLC-LGPL-2.1.txt. It is a framework of its own inside the app (Frameworks/MobileVLCKit.framework) and can be replaced by another build. Source: https://code.videolan.org/videolan/VLCKit and https://code.videolan.org/videolan/vlc
+- libtorrent 2.0.11, BSD license: libtorrent-BSD-3.txt. Source: https://github.com/arvidn/libtorrent
+- Boost 1.88.0, Boost Software License 1.0: Boost-1.0.txt. Source: https://www.boost.org
+- JetBrains Mono NL Nerd Font Mono: JetBrainsMono-OFL.txt.
+
+The app's own source, GPL version 2: https://github.com/VeigaPunk/stremapk

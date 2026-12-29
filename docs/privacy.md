@@ -33,3 +33,7 @@ The streaming server listens on `127.0.0.1:11470` only. It refuses requests whos
 - The player remembers its picture size and subtitle text size in the app's private preferences.
 - Torrent data is cached in the app's private cache, cleared at startup and trimmed to the Settings > Streaming cache size (default 2 GiB) when torrents go idle.
 - Android System WebView keeps its default Safe Browsing and may contact Google services on devices that have them. WebView usage metrics are opted out.
+
+## The iPhone app
+
+The iPhone app contacts the same services for the same reasons. Its local server listens on `127.0.0.1` only, video goes through VLC's network stack, and HTTPS trackers are never contacted. See [`ios/`](../ios).

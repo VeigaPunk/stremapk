@@ -1,0 +1,111 @@
+# XcodeGen spec: `xcodegen generate` writes Stremapk.xcodeproj (not committed). Run tools/fetch-web.sh and
+# tools/build-deps.sh first.
+name: Stremapk
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  StremapkCore:
+    path: StremapkCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.5.1"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+targets:
+  Stremapk:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Torrent
+        excludes: [engine_test.cpp]
+      # The Android app's typeface.
+      - path: ../android/app/src/main/res/font
+        buildPhase: resources
+      - path: build/bundle/web
+        type: folder
+        buildPhase: resources
+      - path: build/bundle/licenses
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: StremapkCore
+      - framework: build/deps/MobileVLCKit.xcframework
+        embed: true
+      - sdk: libc++.tbd
+      - sdk: SystemConfiguration.framework
+      - sdk: CoreFoundation.framework
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Stremapk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIAppFonts: [jetbrains_mono_nl_regular.ttf, jetbrains_mono_nl_bold.ttf]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: &turns
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: true
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        # Saved videos show up in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # Addons name streams on any host, many of them plain HTTP, as on Android.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Lets a torrent or an addon on your own network be reached.
+        CFBundleURLTypes:
+          - CFBundleURLName: stremio
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [stremio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.veigapunk.stremapk
+        PRODUCT_NAME: Stremapk
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridging.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Torrent
+        SYSTEM_HEADER_SEARCH_PATHS: $(SRCROOT)/build/deps/include
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/deps/$(PLATFORM_NAME)
+        # As libtorrent was built (its CMake target asks this of whoever uses it).
+        GCC_PREPROCESSOR_DEFINITIONS: $(inherited) BOOST_ASIO_ENABLE_CANCELIO BOOST_ASIO_NO_DEPRECATED
+        OTHER_LDFLAGS: -ltorrent-rasterbar
+        LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks
+  StremapkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    # The tests open a link in the app, which XCTest can do since iOS 16.4.
+    deploymentTarget: "16.4"
+    sources: [UITests]
+    dependencies:
+      - target: Stremapk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.veigapunk.stremapk.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Stremapk
+schemes:
+  Stremapk:
+    build:
+      targets: { Stremapk: all, StremapkUITests: [test] }
+    test:
+      targets: [StremapkUITests]
