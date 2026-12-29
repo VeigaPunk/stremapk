@@ -93,6 +93,8 @@ targets:
   StremapkUITests:
     type: bundle.ui-testing
     platform: iOS
+    # The tests open a link in the app, which XCTest can do since iOS 16.4.
+    deploymentTarget: "16.4"
     sources: [UITests]
     dependencies:
       - target: Stremapk
