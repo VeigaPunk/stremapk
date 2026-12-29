@@ -2,7 +2,8 @@ import XCTest
 
 /// Uses the app as a person would, against tools/fixture/server.py: a Stremio addon with a film of
 /// colour bars as MKV, HLS, a stream behind request headers, a missing one and a torrent. Debug
-/// builds take `-resetState` (forget the page's storage) and `-openHash #/…` (start on a screen).
+/// builds take `-resetState` (forget the page's storage), `-openHash #/…` (start
+/// on a screen) and `-controlsStay` (the player's controls go away after a minute).
 final class StremapkUITests: XCTestCase {
     private let app = XCUIApplication()
     private static let fixture = ProcessInfo.processInfo.environment["FIXTURE"] ?? "http://127.0.0.1:8792"
@@ -38,8 +39,8 @@ final class StremapkUITests: XCTestCase {
         return found
     }
 
-    private func launch(reset: Bool = false, _ hash: String? = nil) {
-        app.launchArguments = (reset ? ["-resetState"] : []) + (hash.map { ["-openHash", $0] } ?? [])
+    private func launch(reset: Bool = false, controlsStay: Bool = true, _ hash: String? = nil) {
+        app.launchArguments = (controlsStay ? ["-controlsStay"] : []) + (reset ? ["-resetState"] : []) + (hash.map { ["-openHash", $0] } ?? [])
         app.launch()
     }
 
@@ -106,8 +107,8 @@ final class StremapkUITests: XCTestCase {
         app.terminate()
     }
 
-    private func openStream(_ name: String, line: UInt = #line) {
-        launch("#/detail/movie/reel1/reel1")
+    private func openStream(_ name: String, controlsStay: Bool = true, line: UInt = #line) {
+        launch(controlsStay: controlsStay, "#/detail/movie/reel1/reel1")
         see(name, 60, line: line).tap()
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 40), "the player did not open", line: line)
     }
@@ -203,8 +204,10 @@ final class StremapkUITests: XCTestCase {
         see("cannot be downloaded")
         app.terminate()
 
-        openStream("Headers")
+        openStream("Headers", controlsStay: false)
         plays()
+        // They go away by themselves here, and a tap brings them back.
+        XCTAssertTrue(app.buttons["Subtitles"].waitForNonExistence(timeout: 20), "the controls stay")
         controls()
         shot("31-headers")
         app.terminate()

@@ -39,7 +39,7 @@ struct PlayerScreen: View {
         .animation(.easeOut(duration: 0.18), value: panel)
         .task(id: hideKey) {
             guard hideKey.canHide else { return }
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            try? await Task.sleep(nanoseconds: Self.controlsStay)
             // VoiceOver cannot tap an empty screen to bring the controls back.
             if !Task.isCancelled, !UIAccessibility.isVoiceOverRunning { controls = false }
         }
@@ -55,6 +55,15 @@ struct PlayerScreen: View {
         .onChange(of: model.problem) { if $0 != nil { panel = nil } }
         .onChange(of: downloads.state) { model.downloadChanged($0) }
     }
+
+    /// How long the controls stay over a film that plays. The tests ask for more: on a busy Mac a look
+    /// for a button and the tap on it can be further apart than a person's.
+    private static let controlsStay: UInt64 = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-controlsStay") { return 60_000_000_000 }
+        #endif
+        return 3_500_000_000
+    }()
 
     private struct HideKey: Equatable { let canHide: Bool, touched: Int }
     private var hideKey: HideKey {
