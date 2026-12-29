@@ -1,0 +1,9 @@
+{
+  "tag": "v0.5.1",
+  "title": "Stremapk 0.5.1",
+  "file": "stremapk-0.5.1.ipa",
+  "run": 52435793782,
+  "artifact": "stremapk-ipa",
+  "sha256": "83054cf2e38ab645909a44c9ada30050d250d73e346cf2032bbec57ac04d3eab",
+  "notes": "## iPhone\n\n`stremapk-0.5.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `83054cf2e38ab645909a44c9ada30050d250d73e346cf2032bbec57ac04d3eab`\n"
+}
