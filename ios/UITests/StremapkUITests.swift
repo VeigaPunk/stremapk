@@ -177,6 +177,7 @@ final class StremapkUITests: XCTestCase {
         button("Subtitles").tap()
         pause(1)
         shot("24-chosen")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Spanish'")).firstMatch.isSelected, "the outside subtitle was not kept")
         button("Large").tap()
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'English'")).firstMatch.tap()
         pause(3)

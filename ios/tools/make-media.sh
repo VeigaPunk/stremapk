@@ -3,8 +3,10 @@
 set -euo pipefail
 out=${1:?usage: make-media.sh OUT_DIR}
 mkdir -p "$out/hls"
-printf '1\n00:00:00,500 --> 00:00:58,000\nEnglish inside the file\n' > "$out/inside.srt"
-printf '1\n00:00:00,500 --> 00:00:58,000\nFuera del archivo\n' > "$out/outside.srt"
+# A line every two seconds, numbered by when it comes, so that there is one after a jump too.
+lines() { for t in $(seq 0 2 56); do printf '%d\n00:00:%02d,100 --> 00:00:%02d,900\n%s %d\n\n' $((t / 2 + 1)) "$t" $((t + 1)) "$1" "$t"; done; }
+lines 'English inside the file' > "$out/inside.srt"
+lines 'Fuera del archivo' > "$out/outside.srt"
 video=(-f lavfi -i "testsrc2=size=640x360:rate=24:duration=60")
 quiet=(-hide_banner -loglevel error -y)
 encode=(-c:v libx264 -preset ultrafast -crf 30 -g 48 -pix_fmt yuv420p)

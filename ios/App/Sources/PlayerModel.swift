@@ -77,6 +77,8 @@ final class PlayerModel: NSObject, ObservableObject {
     /// Outside subtitles already handed to libVLC, by the track number it gave them.
     private var attached: [Int: Int32] = [:]
     private var attaching: (index: Int, known: Set<Int32>)?
+    /// The outside subtitle that was picked and is still on its way here.
+    private var fetching: Int?
     private var observers: [NSObjectProtocol] = []
 
     init(payload: PlayerPayload, url: String, downloads: Downloads) {
@@ -360,7 +362,8 @@ final class PlayerModel: NSObject, ObservableObject {
             return TextTrack(source: .inside(index), label: language ?? own ?? (name.isEmpty ? "Track \(n)" : name), detail: language == nil ? nil : own)
         })
         let current = player.currentVideoSubTitleIndex
-        if attaching == nil {
+        // Until a picked outside file is there, libVLC still names the old track.
+        if attaching == nil, fetching == nil {
             if current < 0 { set(\.text, nil) } else { set(\.text, attached.first { $0.value == current }.map { .outside($0.key) } ?? .inside(current)) }
         }
     }
@@ -374,6 +377,7 @@ final class PlayerModel: NSObject, ObservableObject {
     func choose(text track: TextTrack?) {
         notice = nil
         attaching = nil
+        fetching = nil
         switch track?.source {
         case nil:
             player.currentVideoSubTitleIndex = -1
@@ -390,9 +394,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private func attach(_ index: Int) {
         guard let url = URL(string: payload.subtitles[index].url) else { return textFailed(index) }
-        attaching = (index, Set(player.videoSubTitlesIndexes.compactMap { ($0 as? NSNumber)?.int32Value }))
-        let known = attaching!.known
-        attaching = nil
+        fetching = index
         Task {
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -401,14 +403,17 @@ final class PlayerModel: NSObject, ObservableObject {
             let start = String(decoding: data.prefix(4096), as: UTF8.self)
             let ending = start.contains("[Script Info]") ? "ass" : start.contains("WEBVTT") ? "vtt" : "srt"
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("subtitle-\(UUID().uuidString).\(ending)")
-            guard !closed, text == .outside(index), (try? data.write(to: file)) != nil else { return }
-            attaching = (index, known)
+            guard !closed, fetching == index else { return }
+            guard (try? data.write(to: file)) != nil else { return textFailed(index) }
+            fetching = nil
+            attaching = (index, Set(player.videoSubTitlesIndexes.compactMap { ($0 as? NSNumber)?.int32Value }))
             if player.addPlaybackSlave(file, type: .subtitle, enforce: true) != 0 { attaching = nil; textFailed(index) }
         }
     }
 
     private func textFailed(_ index: Int) {
         failedTexts.insert(index)
+        if fetching == index { fetching = nil }
         if text == .outside(index) { text = nil }
         say("Subtitle could not be loaded")
     }
