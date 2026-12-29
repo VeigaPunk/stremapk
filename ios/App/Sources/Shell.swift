@@ -61,6 +61,38 @@ final class Shell: NSObject, ObservableObject {
         closePlayer: () => send('closePlayer'),
         openExternal: (url) => send('openExternal', url),
       });
+
+      // WebKit keeps the click of a tap to itself when something appears on the page at that moment: the
+      // first tap then only counts as a mouse that came near. Where that happened, the click is made up for.
+      let began = null, waiting = null, made = null, scrolled = 0;
+      const on = (name, act) => document.addEventListener(name, act, { capture: true, passive: name !== 'click' });
+      on('scroll', () => { scrolled = Date.now(); });
+      on('touchstart', (e) => {
+        const touch = e.touches[0];
+        began = e.touches.length === 1 && Date.now() - scrolled > 200 ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+      });
+      on('touchmove', (e) => {
+        const touch = e.touches[0];
+        if (began && Math.hypot(touch.clientX - began.x, touch.clientY - began.y) > 10) began = null;
+      });
+      on('touchcancel', () => { began = null; });
+      on('touchend', (e) => {
+        const target = began && Date.now() - began.at < 500 && e.target.closest?.('a, button, [role=button], [tabindex]');
+        began = null;
+        clearTimeout(waiting);
+        if (!target || target.matches('input, textarea, select')) return;
+        waiting = setTimeout(() => {
+          if (e.defaultPrevented || !target.isConnected || Date.now() - scrolled < 600) return;
+          target.click();
+          made = { target, at: Date.now() };
+        }, 500);
+      });
+      on('click', (e) => {
+        clearTimeout(waiting);
+        // The real one, late.
+        if (e.isTrusted && made && made.target.contains(e.target) && Date.now() - made.at < 1000) { e.preventDefault(); e.stopImmediatePropagation(); }
+        if (e.isTrusted) made = null;
+      });
     })();
     """
 

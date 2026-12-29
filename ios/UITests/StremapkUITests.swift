@@ -228,7 +228,7 @@ final class StremapkUITests: XCTestCase {
         plays()
         shot("40-torrent")
         jump(to: 0.6)
-        plays(from: 32)
+        plays(from: 70)
         controls()
         button("Download").tap()
         see("Saved to Files", 60)
@@ -239,7 +239,7 @@ final class StremapkUITests: XCTestCase {
         controls()
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), "it should have paused")
         app.buttons["Play"].tap()
-        plays(from: 34)
+        plays(from: 72)
         // It resumes where it was left, which the page keeps.
         controls()
         button("Back").tap()
@@ -247,7 +247,7 @@ final class StremapkUITests: XCTestCase {
         pause(3)
         app.terminate()
         openStream("Torrent")
-        plays(from: 30)
+        plays(from: 68)
         // The clock starts where it was left, before the film does.
         plays(from: clock() + 2)
         shot("42-resumed")
