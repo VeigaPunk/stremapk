@@ -53,15 +53,21 @@ final class StremapkUITests: XCTestCase {
         XCTFail("the controls did not come back", line: line)
     }
 
-    /// Jumps to a part of the film. It is paused for that, so that the controls stay.
-    private func jump(to part: CGFloat, line: UInt = #line) {
+    /// Pauses the film, whose controls stay from then on.
+    private func hold(line: UInt = #line) {
         for _ in 0..<4 {
             controls(line: line)
+            if app.buttons["Play"].firstMatch.exists { return }
             let pause = app.buttons["Pause"].firstMatch
-            if app.buttons["Play"].firstMatch.exists { break }
             if pause.exists, pause.isHittable { pause.tap() }
-            if app.buttons["Play"].waitForExistence(timeout: 2) { break }
+            if app.buttons["Play"].waitForExistence(timeout: 2) { return }
         }
+        XCTFail("it does not pause", line: line)
+    }
+
+    /// Jumps to a part of the film. It is paused for that.
+    private func jump(to part: CGFloat, line: UInt = #line) {
+        hold(line: line)
         let bar = app.otherElements["seek"].firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "no seek bar", line: line)
         bar.coordinate(withNormalizedOffset: CGVector(dx: part, dy: 0.5)).tap()
@@ -137,7 +143,7 @@ final class StremapkUITests: XCTestCase {
         openStream("Direct")
         plays()
         shot("20-player")
-        app.buttons["Pause"].firstMatch.tap()
+        hold()
         let stopped = clock()
         pause(3)
         XCTAssertEqual(clock(), stopped, "it goes on while paused")
@@ -238,6 +244,8 @@ final class StremapkUITests: XCTestCase {
         app.terminate()
         openStream("Torrent")
         plays(from: 30)
+        // The clock starts where it was left, before the film does.
+        plays(from: clock() + 2)
         shot("42-resumed")
     }
 }
