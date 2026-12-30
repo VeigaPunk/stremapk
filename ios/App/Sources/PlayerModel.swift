@@ -29,6 +29,12 @@ struct SoundTrack: Identifiable, Equatable {
 
 struct PlaybackProblem: Equatable { let message: String }
 
+private enum TextChoice: Equatable {
+    case off
+    case inside(Int32)
+    case outside(Int)
+}
+
 /// Plays one stream with libVLC, which knows the containers and codecs streams come in (MKV,
 /// AC-3, DTS, SubRip, ASS), and tells the page how far it is.
 ///
@@ -79,6 +85,17 @@ final class PlayerModel: NSObject, ObservableObject {
     private var attaching: (index: Int, known: Set<Int32>)?
     /// The outside subtitle that was picked and is still on its way here.
     private var fetching: Int?
+    /// Downloaded outside subtitle files by payload subtitle index, reused when the stream opens again.
+    private var subtitleFiles: [Int: URL] = [:]
+    /// Hand-picked tracks, put back after replay, retry or a seek from the end.
+    private var pickedSound: Int32?
+    private var pickedText: TextChoice?
+    /// Choices open(at:) is still putting back on the new media; tracks() holds text and sound meanwhile.
+    private var restoringSound: Int32?
+    private var restoringText: TextChoice?
+    private var soundOwner = 0
+    private static var nextSoundOwner = 0
+    private static var currentSoundOwner = 0
     private var observers: [NSObjectProtocol] = []
 
     init(payload: PlayerPayload, url: String, downloads: Downloads) {
@@ -122,6 +139,8 @@ final class PlayerModel: NSObject, ObservableObject {
         buffering = true
         attached = [:]
         attaching = nil
+        restoringSound = pickedSound
+        restoringText = pickedText
         lastTime = -1
         stale = nil
         movedAt = Date()
@@ -138,6 +157,9 @@ final class PlayerModel: NSObject, ObservableObject {
         reportTime()
         closed = true
         timer?.invalidate()
+        // Quiet at once on the main thread; stop() below only joins the threads.
+        player.pause()
+        player.volume = 0
         observers.forEach(NotificationCenter.default.removeObserver)
         let remote = MPRemoteCommandCenter.shared()
         [remote.playCommand, remote.pauseCommand, remote.togglePlayPauseCommand, remote.skipForwardCommand, remote.skipBackwardCommand].forEach { $0.removeTarget(nil) }
@@ -145,10 +167,17 @@ final class PlayerModel: NSObject, ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
         // stop() waits for the network threads, which can take a while on a dead stream.
         let player = player
+        let owner = soundOwner
         DispatchQueue.global(qos: .utility).async {
             player.stop()
-            DispatchQueue.main.async { player.drawable = nil }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    player.drawable = nil
+                    // Another player may own the shared audio session by now.
+                    guard PlayerModel.currentSoundOwner == owner else { return }
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                }
+            }
         }
         return last
     }
@@ -334,7 +363,8 @@ final class PlayerModel: NSObject, ObservableObject {
             }
         }
         var n = 0
-        set(\.sounds, pairs(player.audioTrackIndexes, player.audioTrackNames).map { index, name in
+        let audio = pairs(player.audioTrackIndexes, player.audioTrackNames)
+        set(\.sounds, audio.map { index, name in
             n += 1
             let track = info[index] ?? [:]
             let language = languageName(track[VLCMediaTracksInformationLanguage] as? String)
@@ -344,7 +374,18 @@ final class PlayerModel: NSObject, ObservableObject {
                            (track[VLCMediaTracksInformationCodec] as? NSNumber).flatMap { Self.codec($0.uint32Value) }].compactMap { $0 }
             return SoundTrack(id: index, label: language ?? own ?? (name.isEmpty ? "Track \(n)" : name), detail: details.isEmpty ? nil : details.joined(separator: " · "))
         })
-        set(\.sound, player.currentAudioTrackIndex)
+        if let wanted = restoringSound {
+            if audio.contains(where: { $0.0 == wanted }) {
+                player.currentAudioTrackIndex = wanted
+                set(\.sound, wanted)
+                restoringSound = nil
+            } else if !audio.isEmpty {
+                restoringSound = nil
+            } else {
+                set(\.sound, wanted)
+            }
+        }
+        if restoringSound == nil { set(\.sound, player.currentAudioTrackIndex) }
 
         let texts = pairs(player.videoSubTitlesIndexes, player.videoSubTitlesNames)
         if let waiting = attaching, let new = texts.first(where: { !waiting.known.contains($0.0) }) {
@@ -361,14 +402,44 @@ final class PlayerModel: NSObject, ObservableObject {
             let own = (track[VLCMediaTracksInformationDescription] as? String).flatMap { $0.isEmpty ? nil : $0 }
             return TextTrack(source: .inside(index), label: language ?? own ?? (name.isEmpty ? "Track \(n)" : name), detail: language == nil ? nil : own)
         })
+        var holdText = false
+        if let restoring = restoringText {
+            switch restoring {
+            case .off:
+                if player.currentVideoSubTitleIndex != -1 { player.currentVideoSubTitleIndex = -1 }
+                set(\.text, nil)
+                holdText = true
+                if started { restoringText = nil }
+            case .inside(let index):
+                if texts.contains(where: { $0.0 == index }) {
+                    player.currentVideoSubTitleIndex = index
+                    set(\.text, .inside(index))
+                    holdText = true
+                }
+                if started { restoringText = nil }
+            case .outside(let index):
+                if let known = attached[index] {
+                    if player.currentVideoSubTitleIndex != known { player.currentVideoSubTitleIndex = known }
+                    if attaching == nil { restoringText = nil } else { holdText = true; set(\.text, .outside(index)) }
+                } else {
+                    holdText = true
+                    if !failedTexts.contains(index) { set(\.text, .outside(index)) }
+                }
+            }
+        }
         let current = player.currentVideoSubTitleIndex
         // Until a picked outside file is there, libVLC still names the old track.
-        if attaching == nil, fetching == nil {
+        if !holdText, attaching == nil, fetching == nil {
             if current < 0 { set(\.text, nil) } else { set(\.text, attached.first { $0.value == current }.map { .outside($0.key) } ?? .inside(current)) }
+        }
+        if case .outside(let index) = restoringText, attached[index] == nil, attaching == nil, fetching == nil, !failedTexts.contains(index) {
+            attach(index)
         }
     }
 
     func choose(sound track: SoundTrack) {
+        pickedSound = track.id
+        restoringSound = nil
         player.currentAudioTrackIndex = track.id
         sound = track.id
     }
@@ -378,21 +449,26 @@ final class PlayerModel: NSObject, ObservableObject {
         notice = nil
         attaching = nil
         fetching = nil
+        restoringText = nil
         switch track?.source {
         case nil:
+            pickedText = .off
             player.currentVideoSubTitleIndex = -1
             text = nil
         case .inside(let index):
+            pickedText = .inside(index)
             player.currentVideoSubTitleIndex = index
             text = track?.source
         case .outside(let index):
             if failedTexts.contains(index) { return say("Subtitle could not be loaded") }
+            pickedText = .outside(index)
             text = track?.source
             if let known = attached[index] { player.currentVideoSubTitleIndex = known } else { attach(index) }
         }
     }
 
     private func attach(_ index: Int) {
+        if let file = subtitleFiles[index] { return slave(index, file) }
         guard let url = URL(string: payload.subtitles[index].url) else { return textFailed(index) }
         fetching = index
         Task {
@@ -405,16 +481,24 @@ final class PlayerModel: NSObject, ObservableObject {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("subtitle-\(UUID().uuidString).\(ending)")
             guard !closed, fetching == index else { return }
             guard (try? data.write(to: file)) != nil else { return textFailed(index) }
+            subtitleFiles[index] = file
             fetching = nil
-            attaching = (index, Set(player.videoSubTitlesIndexes.compactMap { ($0 as? NSNumber)?.int32Value }))
-            if player.addPlaybackSlave(file, type: .subtitle, enforce: true) != 0 { attaching = nil; textFailed(index) }
+            slave(index, file)
         }
+    }
+
+    /// Hands a downloaded subtitle file to the current media; tracks() selects it once listed.
+    private func slave(_ index: Int, _ file: URL) {
+        attaching = (index, Set(player.videoSubTitlesIndexes.compactMap { ($0 as? NSNumber)?.int32Value }))
+        if player.addPlaybackSlave(file, type: .subtitle, enforce: true) != 0 { attaching = nil; textFailed(index) }
     }
 
     private func textFailed(_ index: Int) {
         failedTexts.insert(index)
         if fetching == index { fetching = nil }
         if text == .outside(index) { text = nil }
+        if pickedText == .outside(index) { pickedText = .off }
+        if restoringText == .outside(index) { restoringText = nil }
         say("Subtitle could not be loaded")
     }
 
@@ -505,6 +589,9 @@ final class PlayerModel: NSObject, ObservableObject {
     // MARK: - Sound session, lock screen and headset
 
     private func takeSound() {
+        Self.nextSoundOwner += 1
+        soundOwner = Self.nextSoundOwner
+        Self.currentSoundOwner = soundOwner
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
         try? session.setActive(true)

@@ -4,13 +4,16 @@ import UIKit
 
 struct PlayerScreen: View {
     private enum Panel { case subtitles, options }
+    private enum Focus: Hashable { case subtitlesButton, optionsButton, panel }
 
     @ObservedObject var model: PlayerModel
     @ObservedObject var downloads: Downloads
     let onBack: () -> Void
 
+    @AccessibilityFocusState private var focus: Focus?
     @State private var controls = true
     @State private var panel: Panel?
+    @State private var lastPanel: Panel = .subtitles
     @State private var scrub: Int64?
     @State private var touched = 0
     @State private var hint: (forward: Bool, id: Int)?
@@ -18,20 +21,23 @@ struct PlayerScreen: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            Video(model: model).ignoresSafeArea()
-            taps
-            if let hint { skipped(hint.forward) }
-            if model.buffering, model.problem == nil { waiting }
-            if controls, model.problem == nil { overlay.transition(.opacity) }
-            if let notice = model.notice {
-                Text(notice).font(Look.mono(12, style: .caption)).foregroundStyle(Look.coldWhite).multilineTextAlignment(.center)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.8)))
-                    .frame(maxHeight: .infinity, alignment: .top).padding(.top, 64).padding(.horizontal, 24)
-                    .allowsHitTesting(false).accessibilityIdentifier("notice")
+            Group {
+                Color.black.ignoresSafeArea()
+                Video(model: model).ignoresSafeArea()
+                taps
+                if let hint { skipped(hint.forward) }
+                if model.buffering, model.problem == nil { waiting }
+                if controls, model.problem == nil { overlay.transition(.opacity) }
+                if let notice = model.notice {
+                    Text(notice).font(Look.mono(12, style: .caption)).foregroundStyle(Look.coldWhite).multilineTextAlignment(.center)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.8)))
+                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 64).padding(.horizontal, 24)
+                        .allowsHitTesting(false).accessibilityIdentifier("notice")
+                }
+                if let problem = model.problem { trouble(problem) }
             }
-            if let problem = model.problem { trouble(problem) }
+            .accessibilityHidden(panel != nil)
             if let panel { side(panel).transition(.move(edge: .trailing)) }
         }
         .background(Keys(model: model) { touched += 1; controls = true })
@@ -53,6 +59,12 @@ struct PlayerScreen: View {
         }
         .onChange(of: model.wantsPlay) { if !$0 { controls = true } }
         .onChange(of: model.problem) { if $0 != nil { panel = nil } }
+        .onChange(of: panel) { now in
+            if let now { lastPanel = now }
+            let target: Focus = now == nil ? (lastPanel == .subtitles ? .subtitlesButton : .optionsButton) : .panel
+            // Next turn, once the view taking focus is in the accessibility tree.
+            DispatchQueue.main.async { focus = target }
+        }
         .onChange(of: downloads.state) { model.downloadChanged($0) }
     }
 
@@ -175,7 +187,9 @@ struct PlayerScreen: View {
                 icon("arrow.down.to.line", !model.downloadable ? "Download, not available for this stream" : running ? "Downloading" : "Download",
                      !model.downloadable ? Look.dim : running ? Look.accent : Look.coldWhite) { model.toggleDownload(); touched += 1 }
                 icon("captions.bubble", "Subtitles", model.text == nil ? Look.dim : Look.coldWhite) { panel = .subtitles }
+                    .accessibilityFocused($focus, equals: .subtitlesButton)
                 icon("slider.horizontal.3", "Audio, speed and picture", model.speed == 1 ? Look.coldWhite : Look.accent) { panel = .options }
+                    .accessibilityFocused($focus, equals: .optionsButton)
             }
         }
     }
@@ -198,6 +212,7 @@ struct PlayerScreen: View {
         HStack(spacing: 0) {
             Color.black.opacity(0.5).contentShape(Rectangle()).onTapGesture { panel = nil }
                 .accessibilityElement().accessibilityLabel("Close panel").accessibilityAddTraits(.isButton).accessibilityAction { panel = nil }
+                .accessibilityFocused($focus, equals: .panel)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch which {

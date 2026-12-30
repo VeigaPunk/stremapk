@@ -17,6 +17,9 @@ final class Shell: NSObject, ObservableObject {
     private let server: LoopbackServer
     private var starting = false
     private var pendingHash: String?
+    private var lastURL: URL?
+    /// Last committed address outside /player/, for coming back when a player is still open.
+    private var lastPageURL: URL?
 
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
 
@@ -118,9 +121,39 @@ final class Shell: NSObject, ObservableObject {
     }
 
     private func load() {
-        web.load(URLRequest(url: URL(string: StreamServer.baseURL + (pendingHash ?? ""))!))
+        let url = URL(string: StreamServer.baseURL + (pendingHash ?? ""))!
+        remember(url)
+        web.load(URLRequest(url: url))
         pendingHash = nil
         boot = .ready
+    }
+
+    /// iOS killed the page's process: load the route it was on again, never bare root by default.
+    private func recover() {
+        guard boot == .ready else { return }
+        var url = [web.url, lastURL].compactMap { $0 }.first { $0.absoluteString.hasPrefix(StreamServer.baseURL) }
+        if let pendingHash { url = URL(string: StreamServer.baseURL + pendingHash) }
+        if url?.absoluteString.hasPrefix(StreamServer.baseURL) != true { url = URL(string: StreamServer.baseURL) }
+        // Loading /player/ under an open player would launch a second bridge.play. Show the page
+        // underneath instead, which is also where Back should land now Player.js is gone.
+        if let current = url, isPlayerRoute(current), player != nil {
+            url = lastPageURL ?? URL(string: StreamServer.baseURL)
+        }
+        guard let url = url else { return }
+        pendingHash = nil
+        remember(url)
+        web.load(URLRequest(url: url))
+    }
+
+    private func remember(_ url: URL?) {
+        guard let url, url.absoluteString.hasPrefix(StreamServer.baseURL) else { return }
+        lastURL = url
+        if !isPlayerRoute(url) { lastPageURL = url }
+    }
+
+    private func isPlayerRoute(_ url: URL) -> Bool {
+        guard let fragment = url.fragment else { return false }
+        return fragment == "/player" || fragment.hasPrefix("/player/")
     }
 
     /// Back in the foreground: iOS may have closed the server's sockets meanwhile.
@@ -141,13 +174,14 @@ final class Shell: NSObject, ObservableObject {
 
     func open(link: String) {
         guard let hash = DeepLinks.hash(for: link) else { return }
-        // A link closes an open player.
-        if player != nil { closePlayer() }
+        // A link closes an open player. byWeb: the old Player.js must not goBack() over the link's route.
+        if player != nil { closePlayer(byWeb: true) }
         go(to: hash)
     }
 
     private func go(to hash: String) {
         guard boot == .ready else { pendingHash = hash; return }
+        remember(URL(string: StreamServer.baseURL + hash))
         run("location.hash=\(jsonText(String(hash.dropFirst())));")
     }
 
@@ -192,7 +226,9 @@ final class Shell: NSObject, ObservableObject {
         switch event {
         case .time(let time, let duration): dispatch("TimeChanged", ["time": time, "duration": duration, "device": "ios"])
         case .paused(let paused): dispatch("PausedChanged", ["paused": paused])
-        case .ended: dispatch("Ended")
+        case .ended:
+            dispatch("Ended")
+            emit("stremapk:player-ended", [:])
         case .closed(let time, let duration, let ended): emit("stremapk:player-closed", ["time": time, "duration": duration, "ended": ended])
         case .failed(let message): emit("stremapk:play-error", ["message": message])
         }
@@ -237,7 +273,11 @@ extension Shell: WKNavigationDelegate, WKUIDelegate {
         return nil
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { recover() }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { remember(webView.url) }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { remember(webView.url) }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         ask(message, cancel: false) { _ in completionHandler() }

@@ -73,11 +73,12 @@ data class PlayerPayload(
 
     companion object {
         /**
-         * The JSON travels through the JavaBridge thread, an Intent extra and the saved
-         * instance state; Binder transactions fail around 1 MB (TransactionTooLargeException
-         * at onStop would crash the app), so bound both the input and what is kept.
+         * Parcel writes String as UTF-16 (2 bytes per char) and Binder fails around 1 MB,
+         * so the normalized JSON handed to the Intent is kept well under 256 KiB. Only
+         * extras are trimmed to fit; the stream URL and headers always survive.
          */
-        const val MAX_JSON_CHARS = 512 * 1024
+        const val MAX_JSON_CHARS = 128 * 1024
+        private const val MAX_INPUT_CHARS = 4 * 1024 * 1024
         const val MAX_SUBTITLES = 200
         const val MAX_TRACKERS = 64
         const val MAX_TEXT_CHARS = 512
@@ -86,7 +87,7 @@ data class PlayerPayload(
         /** Parses and validates a payload; failures carry a user-readable message. */
         fun parse(json: String?): Result<PlayerPayload> = runCatching {
             require(!json.isNullOrBlank()) { "Empty play payload" }
-            require(json.length <= MAX_JSON_CHARS) { "Play payload is too large" }
+            require(json.length <= MAX_INPUT_CHARS) { "Play payload is too large" }
             val obj = try {
                 JSONObject(json)
             } catch (e: Exception) {
@@ -94,7 +95,7 @@ data class PlayerPayload(
             }
             val url = obj.text("url", MAX_URL_CHARS) ?: throw IllegalArgumentException("Play payload has no url")
             require(isHttpUrl(url)) { "Unsupported stream url" }
-            PlayerPayload(
+            val parsed = PlayerPayload(
                 url = url,
                 title = obj.text("title") ?: "Untitled",
                 subtitle = obj.text("subtitle"),
@@ -110,6 +111,32 @@ data class PlayerPayload(
                 requestHeaders = RequestHeaders.sanitize(obj.optJSONObject("requestHeaders").stringMembers()),
                 contentType = obj.text("contentType"),
             )
+            var fitted = parsed
+            if (fitted.toJson().length > MAX_JSON_CHARS) {
+                // Trackers already ride in the stream URL and the poster is cosmetic.
+                fitted = fitted.copy(trackers = emptyList(), poster = null)
+            }
+            if (fitted.toJson().length > MAX_JSON_CHARS) {
+                // The first ones stay: put those in the profile's language there, as one of them starts with the video.
+                fitted = fitted.copy(
+                    subtitles = fitted.subtitles.sortedByDescending { it.lang.equals(fitted.subtitlesLanguage, ignoreCase = true) },
+                )
+                var low = 0
+                var high = fitted.subtitles.size
+                var best = fitted.copy(subtitles = emptyList())
+                while (low <= high) {
+                    val mid = (low + high) / 2
+                    val candidate = fitted.copy(subtitles = fitted.subtitles.subList(0, mid))
+                    if (candidate.toJson().length <= MAX_JSON_CHARS) {
+                        best = candidate
+                        low = mid + 1
+                    } else {
+                        high = mid - 1
+                    }
+                }
+                fitted = best
+            }
+            fitted
         }
 
         /** Lenient on purpose: stream URLs are passed to the player exactly as received. */

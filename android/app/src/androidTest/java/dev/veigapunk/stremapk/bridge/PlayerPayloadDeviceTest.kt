@@ -31,8 +31,24 @@ class PlayerPayloadDeviceTest : TestCase() {
     }
 
     fun testOversizedOrHostileInputIsRejected() {
-        val huge = payload().put("title", "x".repeat(PlayerPayload.MAX_JSON_CHARS)).toString()
-        assertEquals("Play payload is too large", PlayerPayload.parse(huge).exceptionOrNull()?.message)
+        val subs = JSONArray((0 until 200).map {
+            JSONObject().put("url", "https://subs.example/" + "a".repeat(4000) + "/$it.srt").put("lang", "eng")
+        })
+        val trackers = JSONArray((0 until 64).map { "udp://tracker$it.example/" + "t".repeat(4000) })
+        val huge = payload().put("title", "x".repeat(10_000)).put("subtitles", subs).put("trackers", trackers)
+        val fitted = PlayerPayload.parse(huge.toString()).getOrThrow()
+        assertTrue(fitted.toJson().length <= PlayerPayload.MAX_JSON_CHARS)
+        assertEquals(payload().getString("url"), fitted.url)
+        assertTrue(fitted.subtitles.isNotEmpty())
+
+        // The one in the profile's language survives the trimming, however far down the list it was.
+        subs.put(199, JSONObject().put("url", "https://subs.example/pt.srt").put("lang", "por"))
+        val portuguese = PlayerPayload.parse(huge.put("subtitlesLanguage", "por").toString()).getOrThrow()
+        assertTrue(portuguese.subtitles.size < 200)
+        assertEquals("https://subs.example/pt.srt", portuguese.subtitles.first().url)
+
+        val tooMuchInput = "x".repeat(4 * 1024 * 1024 + 1)
+        assertEquals("Play payload is too large", PlayerPayload.parse(tooMuchInput).exceptionOrNull()?.message)
         assertTrue(PlayerPayload.parse(payload().put("url", "file:///sdcard/x.mkv").toString()).isFailure)
         assertTrue(PlayerPayload.parse(payload().put("url", "javascript:alert(1)").toString()).isFailure)
         assertNull(PlayerPayload.parse(payload().put("poster", "content://x/y").toString()).getOrThrow().poster)

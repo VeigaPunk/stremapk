@@ -264,26 +264,30 @@ const Player = () => {
     }, [streamError]);
 
     React.useEffect(() => {
-        const onClosed = (event) => {
-            const current = playerRef.current;
-            const deepLinks = current.nextVideo?.deepLinks;
-            if (event.detail?.ended === true && deepLinks && profile.settings.bingeWatching) {
-                nextVideo();
-                const next = deepLinks.player ?? deepLinks.metaDetailsStreams;
-                if (next) {
-                    navigate(toPath(next), { replace: true });
-                    return;
-                }
-            }
+        const onClosed = () => {
             goBack();
+        };
+        const onEnded = () => {
+            if (!profile.settings.bingeWatching) {
+                return;
+            }
+            const deepLinks = playerRef.current.nextVideo?.deepLinks;
+            const next = deepLinks?.player ?? deepLinks?.metaDetailsStreams;
+            if (!next) {
+                return;
+            }
+            nextVideo();
+            navigate(toPath(next), { replace: true });
         };
         const onError = (event) => {
             setError(event.detail?.message || 'The player could not start.');
         };
         window.addEventListener('stremapk:player-closed', onClosed);
+        window.addEventListener('stremapk:player-ended', onEnded);
         window.addEventListener('stremapk:play-error', onError);
         return () => {
             window.removeEventListener('stremapk:player-closed', onClosed);
+            window.removeEventListener('stremapk:player-ended', onEnded);
             window.removeEventListener('stremapk:play-error', onError);
         };
     }, [profile.settings.bingeWatching, nextVideo, navigate, goBack]);

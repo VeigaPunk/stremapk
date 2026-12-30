@@ -82,6 +82,8 @@ data class PlaybackUi(
     val live: Boolean = false,
     val seekable: Boolean = false,
     val notice: String? = null,
+    /** True for failures that stay on screen until tapped or replaced, instead of timing out. */
+    val noticePersistent: Boolean = false,
     /**
      * False for adaptive and live streams: an HLS or DASH URL is a playlist, not the
      * media, and a live stream has no end. The download button shows it disabled.
@@ -133,8 +135,13 @@ class PlayerViewModel(
     var keyPresses: Int by mutableIntStateOf(0)
         private set
 
+    /** True while a side panel covers the player, so keys go to the panel instead of playback. */
+    var panelOpen: Boolean = false
+
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
     private var notice: String? = null
+    private var noticePersistent = false
+    private var loadedPayloadJson: String? = null
 
     /** The notice on screen asks for a second tap on the download button; only that tap acts. */
     private var confirmArmed = false
@@ -177,11 +184,27 @@ class PlayerViewModel(
     /** External subtitles whose download failed for the current payload. */
     private val failedExternals = mutableSetOf<Int>()
 
+    /** [attachedExternal] follows the profile's language; nobody picked it. A failure then falls back quietly. */
+    private var autoExternal = false
+
+    /** Load errors of [attachedExternal] since it last loaded; Media3 retries transient failures. */
+    private var externalLoadFailures = 0
+
     /**
      * Media3 keeps playing when a side-loaded subtitle download fails; surface
-     * it instead of leaving a silently empty track selected.
+     * it instead of leaving a silently empty track selected. onLoadError also fires
+     * before Media3 retries, so only mark the subtitle once it gives up (`wasCanceled`)
+     * or has failed [MAX_SUBTITLE_LOAD_FAILURES] times in a row.
      */
     private val subtitleLoadErrors = object : AnalyticsListener {
+        override fun onLoadCompleted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+        ) {
+            if (attachedFrom(loadEventInfo) != null) externalLoadFailures = 0
+        }
+
         override fun onLoadError(
             eventTime: AnalyticsListener.EventTime,
             loadEventInfo: LoadEventInfo,
@@ -189,16 +212,29 @@ class PlayerViewModel(
             error: java.io.IOException,
             wasCanceled: Boolean,
         ) {
-            val index = attachedExternal ?: return
-            val url = payload?.subtitles?.getOrNull(index)?.url ?: return
-            if (loadEventInfo.dataSpec.uri.toString() != url && loadEventInfo.uri.toString() != url) return
-            failedExternals += index
+            val index = attachedFrom(loadEventInfo) ?: return
+            externalLoadFailures += 1
+            if (!wasCanceled && externalLoadFailures < MAX_SUBTITLE_LOAD_FAILURES) return
+            if (!failedExternals.add(index)) return
             selectExternalPending = false
-            notice = SUBTITLE_FAILED
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .build()
+            val embedded = if (autoExternal) embeddedChoice(player.currentTracks) else null
+            val params = player.trackSelectionParameters.buildUpon()
+            if (embedded != null) {
+                params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(embedded)
+            } else {
+                notice = SUBTITLE_FAILED
+                noticePersistent = true
+                params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            }
+            player.trackSelectionParameters = params.build()
             refreshUi()
+        }
+
+        /** [attachedExternal] when [info] is about its file. */
+        private fun attachedFrom(info: LoadEventInfo): Int? {
+            val index = attachedExternal ?: return null
+            val url = payload?.subtitles?.getOrNull(index)?.url ?: return null
+            return index.takeIf { info.dataSpec.uri.toString() == url || info.uri.toString() == url }
         }
     }
 
@@ -295,11 +331,16 @@ class PlayerViewModel(
                     return
                 }
             }
-            // A picked subtitle that never played is the likely culprit: drop it and resume.
+            // A picked subtitle that never played is the likely culprit: drop it and resume. One that came
+            // with the video may be innocent, so it stays in the picker while the video tries again without it.
             if (attachedExternal != null && !externalConfirmed) {
-                notice = SUBTITLE_FAILED
-                attachedExternal?.let(failedExternals::add)
+                if (!autoExternal) {
+                    notice = SUBTITLE_FAILED
+                    noticePersistent = true
+                    attachedExternal?.let(failedExternals::add)
+                }
                 attachedExternal = null
+                autoExternal = false
                 selectExternalPending = false
                 prepareSource(player.currentPosition)
             }
@@ -330,7 +371,7 @@ class PlayerViewModel(
             StreamDownload.state.drop(1).collect { state ->
                 when (state) {
                     is DownloadState.Done -> show("Saved to ${state.location}")
-                    is DownloadState.Failed -> show("Download failed: ${state.message}")
+                    is DownloadState.Failed -> show("Download failed: ${state.message}", persistent = true)
                     else -> Unit
                 }
             }
@@ -343,30 +384,37 @@ class PlayerViewModel(
      * Returns false (after notifying the web) when the payload is invalid.
      */
     fun load(payloadJson: String?): Boolean {
-        val loadedJson = saved.get<String>(KEY_PAYLOAD)
-        if (payload != null && payloadJson == loadedJson) return true
+        // Keep only a hash in SavedStateHandle: the payload string itself is tens or
+        // hundreds of KB and a saved-state Bundle rides a Binder transaction on onStop.
+        val loadedHash = saved.get<Int>(KEY_PAYLOAD_HASH)
+        val payloadHash = payloadJson?.hashCode() ?: 0
+        if (payload != null && payloadJson != null && payloadJson == loadedPayloadJson) return true
         val parsed = PlayerPayload.parse(payloadJson).getOrElse { error ->
             WebChannel.playError(error.message ?: "Invalid play payload")
             return false
         }
-        val restoring = payloadJson == loadedJson
+        val restoring = loadedHash != null && payloadHash == loadedHash
         val start = if (restoring) {
             saved.get<Long>(KEY_POSITION) ?: parsed.startPositionMs
         } else {
             parsed.startPositionMs
         }
         if (!restoring) {
-            attachedExternal = null
+            attachedExternal = preferredExternal(parsed.subtitles, parsed.subtitlesLanguage)
+            autoExternal = attachedExternal != null
             audioChoice = null
             failedExternals.clear()
+            externalLoadFailures = 0
             streamMime = StreamType.fromContentType(parsed.contentType) ?: StreamType.fromUrl(parsed.url)
         }
         streamContentType = null
-        saved[KEY_PAYLOAD] = payloadJson
+        loadedPayloadJson = payloadJson
+        saved[KEY_PAYLOAD_HASH] = payloadHash
         saved[KEY_POSITION] = start
         payload = parsed
         externalRows = nameExternals(parsed.subtitles)
         notice = null
+        noticePersistent = false
         started = false
         decoderNoticeShown = false
         mediaSourceFactory = DefaultMediaSourceFactory(StreamDataSources.factory(getApplication(), parsed))
@@ -374,7 +422,7 @@ class PlayerViewModel(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, parsed.subtitlesLanguage.isNullOrBlank())
             .setPreferredAudioLanguage(parsed.audioLanguage?.let(Util::normalizeLanguageCode))
             .setPreferredTextLanguage(parsed.subtitlesLanguage?.let(Util::normalizeLanguageCode))
             .build()
@@ -409,9 +457,9 @@ class PlayerViewModel(
         return true
     }
 
-    /** Acts on a [playerKey]. False when an error pane is up, so its buttons get the key. */
+    /** Acts on a [playerKey]. False when an error pane or side panel is up, so its controls get the key. */
     internal fun onKey(key: PlayerKey, repeated: Boolean): Boolean {
-        if (payload == null || ui.error != null) return false
+        if (payload == null || ui.error != null || panelOpen) return false
         when (key) {
             PlayerKey.Back -> seekBy(-SEEK_STEP_MS)
             PlayerKey.Forward -> seekBy(SEEK_STEP_MS)
@@ -448,6 +496,7 @@ class PlayerViewModel(
     fun retry() {
         if (payload == null) return
         notice = null
+        noticePersistent = false
         player.prepare()
         player.play()
     }
@@ -483,8 +532,9 @@ class PlayerViewModel(
         }
     }
 
-    private fun show(text: String) {
+    private fun show(text: String, persistent: Boolean = false) {
         notice = text
+        noticePersistent = persistent
         confirmArmed = false
         refreshUi()
     }
@@ -492,8 +542,11 @@ class PlayerViewModel(
     /** `null` turns subtitles off. */
     fun selectText(track: TextTrack?) {
         notice = null
+        noticePersistent = false
+        externalLoadFailures = 0
         if (track?.external != null && track.external in failedExternals) {
             notice = SUBTITLE_FAILED
+            noticePersistent = true
             refreshUi()
             return
         }
@@ -508,6 +561,7 @@ class PlayerViewModel(
                 .setOverrideForType(TrackSelectionOverride(attached.mediaTrackGroup, 0))
             else -> {
                 attachedExternal = track.external
+                autoExternal = false
                 selectExternalPending = true
                 prepareSource(player.currentPosition)
                 refreshUi()
@@ -531,6 +585,7 @@ class PlayerViewModel(
 
     fun clearNotice() {
         notice = null
+        noticePersistent = false
         confirmArmed = false
         refreshUi()
     }
@@ -593,10 +648,24 @@ class PlayerViewModel(
             else -> return
         }
         decoderNoticeShown = true
-        show(text)
+        show(text, persistent = true)
     }
 
     private fun knownDuration(): Long = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+
+    /** The embedded subtitles in the profile's language, for when the external ones in it cannot be loaded. */
+    private fun embeddedChoice(tracks: Tracks): TrackSelectionOverride? {
+        val wanted = normalized(payload?.subtitlesLanguage).ifEmpty { return null }
+        val attached = attachedGroup(tracks)
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_TEXT || group == attached) continue
+            val index = (0 until group.length).firstOrNull {
+                group.isTrackSupported(it) && normalized(group.getTrackFormat(it).language) == wanted
+            } ?: continue
+            return TrackSelectionOverride(group.mediaTrackGroup, index)
+        }
+        return null
+    }
 
     private fun attachedGroup(tracks: Tracks): Tracks.Group? {
         val id = attachedExternal?.let(::externalId) ?: return null
@@ -630,6 +699,7 @@ class PlayerViewModel(
             live = player.isCurrentMediaItemLive,
             seekable = player.isCurrentMediaItemSeekable,
             notice = notice,
+            noticePersistent = noticePersistent,
             downloadable = streamMime == null && !player.isCurrentMediaItemLive,
         )
     }
@@ -766,7 +836,8 @@ class PlayerViewModel(
     internal companion object {
         const val SEEK_STEP_MS = 10_000L
         private const val PROGRESS_INTERVAL_MS = 5_000L
-        private const val KEY_PAYLOAD = "payload"
+        private const val MAX_SUBTITLE_LOAD_FAILURES = 3
+        private const val KEY_PAYLOAD_HASH = "payloadHash"
         private const val KEY_POSITION = "positionMs"
         private const val KEY_EXTERNAL = "external"
         private const val KEY_MIME = "streamMime"
@@ -786,6 +857,13 @@ class PlayerViewModel(
         /** ISO 639-2 (`eng`, as sent by Stremio addons) to the 2-letter form Locale prefers. */
         private fun normalized(tag: String?): String =
             tag?.let(Util::normalizeLanguageCode)?.substringBefore('-').orEmpty()
+
+        private fun preferredExternal(subs: List<SubtitleSource>, language: String?): Int? {
+            if (language.isNullOrBlank()) return null
+            val wanted = normalized(language)
+            if (wanted.isEmpty()) return null
+            return subs.indices.firstOrNull { normalized(subs[it].lang) == wanted }
+        }
 
         private fun subtitleMime(sub: SubtitleSource): String {
             sub.mimeType?.let { return it }

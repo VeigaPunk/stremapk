@@ -186,11 +186,36 @@ public final class LoopbackServer {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
         guard connected == 0 else { return false }
-        // The kernel completes a connection even when nobody accepts it, so ask for an answer.
-        let ask = Array("GET /heartbeat HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8)
+        // The kernel completes a connection even when nobody accepts it, so ask for an answer
+        // only this server gives. A foreign app on the port then fails start() with port-in-use.
+        let ask = Array("GET /heartbeat HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".utf8)
         guard send(fd, ask, ask.count, flags) == ask.count else { return false }
-        var byte: UInt8 = 0
-        return recv(fd, &byte, 1, 0) == 1
+        let blank = Data("\r\n\r\n".utf8)
+        var bytes = Data()
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline, bytes.count < 16 * 1024 {
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            let count = recv(fd, &buffer, buffer.count, 0)
+            if count > 0 {
+                bytes.append(contentsOf: buffer[0..<count])
+                if let end = bytes.range(of: blank) { return isOurAnswer(Data(bytes[..<end.lowerBound])) }
+            } else if count == 0 || errno != EINTR {
+                return false
+            }
+        }
+        return false
+    }
+
+    private static func isOurAnswer(_ head: Data) -> Bool {
+        guard let text = String(data: head, encoding: .isoLatin1) else { return false }
+        let lines = text.components(separatedBy: "\r\n")
+        let status = lines[0].components(separatedBy: " ")
+        guard status.count >= 2, status[0] == "HTTP/1.1" || status[0] == "HTTP/1.0", status[1] == "200" else { return false }
+        return lines.dropFirst().contains { line in
+            guard let colon = line.firstIndex(of: ":") else { return false }
+            return line[..<colon].trimmingCharacters(in: .whitespaces).lowercased() == "x-stremapk-server"
+                && !line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces).isEmpty
+        }
     }
 
     private static func accept(on fd: Int32, until woken: Int32, adopt: (Int32) -> Bool, finished: () -> Void) {
@@ -281,12 +306,12 @@ public final class LoopbackServer {
             lock.lock()
             let text = settings.json(version: version)
             lock.unlock()
-            return try client.json(text, headOnly: headOnly)
+            return try client.json(text, headOnly: headOnly, extra: [("X-Stremapk-Server", version)])
         // Loopback only: listing an interface would offer it as a remote HTTPS endpoint.
         case "/network-info": return try client.json(#"{"availableInterfaces":[]}"#, headOnly: headOnly)
         case "/device-info": return try client.json(#"{"availableHardwareAccelerations":[]}"#, headOnly: headOnly)
         case "/casting": return try client.json("[]", headOnly: headOnly)
-        case "/heartbeat": return try client.json(#"{"success":true}"#, headOnly: headOnly)
+        case "/heartbeat": return try client.json(#"{"success":true}"#, headOnly: headOnly, extra: [("X-Stremapk-Server", version)])
         default: break
         }
         if head.path.hasPrefix("/local-addon/") {

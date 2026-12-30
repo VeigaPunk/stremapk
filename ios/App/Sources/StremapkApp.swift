@@ -38,7 +38,8 @@ private struct RootView: View {
             Color.black.ignoresSafeArea()
             WebPage(view: shell.web)
                 .opacity(shell.boot == .ready ? 1 : 0)
-                .accessibilityHidden(shell.player != nil)
+                .accessibilityHidden(shell.player != nil || shell.boot != .ready)
+            if shell.boot == .starting, shell.player == nil { Starting() }
             if case .failed(let reason) = shell.boot { failed(reason) }
             if let player = shell.player {
                 PlayerScreen(model: player, downloads: shell.downloads) { shell.closePlayer() }
@@ -58,6 +59,32 @@ private struct RootView: View {
             Pill(text: "RETRY", primary: true) { shell.start() }.padding(.top, 12)
         }
         .frame(maxWidth: 420).padding(24)
+    }
+}
+
+private struct Starting: View {
+    // Most starts finish in well under a second; avoid flashing a spinner.
+    @State private var visible = false
+
+    var body: some View {
+        ZStack {
+            if visible {
+                VStack(spacing: 16) {
+                    ProgressView().controlSize(.large).tint(Look.accent)
+                    Text("STARTING STREAMING SERVER").font(Look.caps).foregroundStyle(Look.dim)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(!visible)
+        .task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if !Task.isCancelled {
+                visible = true
+                UIAccessibility.post(notification: .announcement, argument: "STARTING STREAMING SERVER")
+            }
+        }
     }
 }
 

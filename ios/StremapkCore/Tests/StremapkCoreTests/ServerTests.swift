@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -132,6 +137,41 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(answer.code, 200)
     }
 
+    func testHeartbeatCarriesServerHeader() async throws {
+        XCTAssertTrue(LoopbackServer.canConnect())
+        var answer = try await ask("/heartbeat")
+        XCTAssertEqual(answer.code, 200)
+        XCTAssertEqual(answer.text, #"{"success":true}"#)
+        XCTAssertEqual(answer.headers.value(forHTTPHeaderField: "X-Stremapk-Server"), "9.9")
+        answer = try await ask("/settings")
+        XCTAssertEqual(answer.headers.value(forHTTPHeaderField: "X-Stremapk-Server"), "9.9")
+    }
+
+    func testForeignServerOnThePort() async throws {
+        server.stop()
+        let foreign = try await startForeign("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        XCTAssertFalse(LoopbackServer.canConnect())
+        let problem = server.ensureRunning()
+        XCTAssertTrue(problem?.contains("in use") == true, problem ?? "expected port-in-use failure")
+        foreign.stop()
+
+        let wrongStatus = try await startForeign("HTTP/1.1 404 Not Found\r\nX-Stremapk-Server: 9.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        XCTAssertFalse(LoopbackServer.canConnect())
+        wrongStatus.stop()
+
+        let matching = try await startForeign("HTTP/1.1 200 OK\r\nX-Stremapk-Server: 9.9\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        defer { matching.stop() }
+        XCTAssertTrue(LoopbackServer.canConnect())
+    }
+
+    private func startForeign(_ reply: String) async throws -> ForeignListener {
+        for _ in 0..<100 {
+            if let listener = ForeignListener(reply: reply) { return listener }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        throw HTTPFailure(0, "Could not bind the foreign test listener")
+    }
+
     func testPlaylistsStayOnTheRelay() {
         let origin = Origin(URL(string: "https://cdn.example/a/b.m3u8"))!
         let text = "#EXTM3U\r\n#EXT-X-KEY:METHOD=AES-128,URI=\"/key?x=1\",IV=0x1\nseg.ts?t=1\n/root.ts\nhttps://cdn.example/c.ts\nhttps://other.example/d.ts\n//cdn.example:443/e.ts\n"
@@ -163,5 +203,91 @@ final class ServerTests: XCTestCase {
         let entry = answer.text.split(separator: "\n").last!
         answer = try await ask(String(entry))
         XCTAssertEqual(answer.body.count, 3_000_000)
+    }
+}
+
+/// Another app holding 127.0.0.1:11470 and answering with its own HTTP response.
+private final class ForeignListener {
+    private let fd: Int32
+    private let reply: [UInt8]
+    private let lock = NSLock()
+    private var running = true
+    private var finished = false
+
+    init?(reply text: String) {
+        reply = Array(text.utf8)
+        #if canImport(Darwin)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+        guard fd >= 0 else { return nil }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+        #if canImport(Darwin)
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+        var address = sockaddr_in()
+        #if canImport(Darwin)
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = StreamServer.port.bigEndian
+        address.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0, listen(fd, 8) == 0 else {
+            close(fd)
+            return nil
+        }
+        self.fd = fd
+        Thread.detachNewThread { self.serve() }
+    }
+
+    private var isFinished: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return finished
+    }
+
+    func stop() {
+        lock.lock()
+        running = false
+        lock.unlock()
+        for _ in 0..<200 where !isFinished { Thread.sleep(forTimeInterval: 0.01) }
+    }
+
+    private func serve() {
+        defer {
+            close(fd)
+            lock.lock()
+            finished = true
+            lock.unlock()
+        }
+        while true {
+            lock.lock()
+            let on = running
+            lock.unlock()
+            if !on { return }
+            var waiting = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            if poll(&waiting, 1, 50) <= 0 { continue }
+            let client = accept(fd, nil, nil)
+            guard client >= 0 else { continue }
+            var buffer = [UInt8](repeating: 0, count: 2048)
+            _ = recv(client, &buffer, buffer.count, 0)
+            reply.withUnsafeBytes { raw in
+                var sent = 0
+                while sent < raw.count {
+                    #if canImport(Darwin)
+                    let n = send(client, raw.baseAddress!.advanced(by: sent), raw.count - sent, 0)
+                    #else
+                    let n = send(client, raw.baseAddress!.advanced(by: sent), raw.count - sent, Int32(MSG_NOSIGNAL))
+                    #endif
+                    if n > 0 { sent += n } else { break }
+                }
+            }
+            close(client)
+        }
     }
 }

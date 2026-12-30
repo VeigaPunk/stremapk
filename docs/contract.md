@@ -36,7 +36,7 @@ as it was, player included.
 | GET | `/network-info` | `{availableInterfaces: []}`. Empty on purpose: the server is loopback-only, and listing `127.0.0.1` would let a signed-in user pick it as a remote HTTPS endpoint. |
 | GET | `/device-info` | `{availableHardwareAccelerations: []}` |
 | GET | `/casting` | `[]` |
-| GET | `/heartbeat` | `{success: true}` |
+| GET | `/heartbeat` | `{success: true}`. On iOS, `/heartbeat` and `GET /settings` also carry an `X-Stremapk-Server: <version>` response header, which the iOS native port check requires so a foreign app on 11470 is not mistaken for this server; it is a response header only, so the page's own requests are unchanged. |
 | GET | `/local-addon/manifest.json` | Manifest of the default "Local Files" addon (`org.stremio.local` 1.10.0, same resources as the descriptor bundled in stremio-core). This client does not search device files. |
 | GET | `/local-addon/stream/{type}/{id}.json` | `{streams: []}`, so the default addon is a valid addon with no results instead of a 404 on every details page. Other `/local-addon/` paths are `404`. |
 | GET, HEAD | `/{infoHash}/{fileIdx}` | Requires `X-Stremapk-Key`. File bytes, `200`/`206`/`416`, `Content-Range`, `Accept-Ranges: bytes`. A `Range` with an unknown unit or several ranges is ignored (`200`). `infoHash` is 40 hex or 32 base32 characters; a trailing file name is allowed; `/{infoHash}/{fileIdx}/stats.json` is `404`. |
