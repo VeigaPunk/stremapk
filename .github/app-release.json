@@ -1,0 +1,21 @@
+{
+  "tag": "v0.5.2",
+  "title": "Stremapk 0.5.2",
+  "notes": "Installs over 0.5.1 and keeps your account and settings.\n\n## What is new\n\n- With Auto play on, the next episode starts right away in the open player, and Back always leaves the player.\n- Subtitles set to **None** start switched off, and subtitles from your addons in your language are chosen for you.\n- A short download error no longer turns subtitles off before the retries have run out.\n- Very large streams with many extras open without a crash.\n- When Android System WebView is too old, the start screen offers **Check again** and **Open app store**.\n- With a side panel open, the keyboard and the remote only move inside the panel, and screen readers announce it.\n- Warnings about missing decoders, failed subtitles and failed downloads stay until you tap them.\n\n## iPhone\n\n- Replay, Retry and seeking after the end keep your subtitles and audio track.\n- Starting another video quiets the old one at once.\n- A stremio link opened during a video goes straight to that link.\n- If iOS closes the page to free memory, the app opens the page you were on.\n- The start shows that the streaming server is starting, and says so when another app uses its port.\n- VoiceOver stays inside the open panel.\n\n`stremapk-0.5.2.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `Stremapk-0.5.2.apk`: `0e0f4298689dd4a86d75a9bba8bec89cb3596077265248baaabb10ae9c414b2f`\n- `stremapk-0.5.2.ipa`: `9490f34b2d1a7d72580714ed17e3f04766313e93dfa9e65b10c9c7256ae4e168`\n",
+  "files": [
+    {
+      "name": "Stremapk-0.5.2.apk",
+      "branch": "downloads",
+      "path": "Stremapk-0.5.2.apk",
+      "sha256": "0e0f4298689dd4a86d75a9bba8bec89cb3596077265248baaabb10ae9c414b2f"
+    }
+  ],
+  "ipas": [
+    {
+      "run": 52823213494,
+      "artifact": "stremapk-ipa",
+      "name": "stremapk-0.5.2.ipa",
+      "sha256": "9490f34b2d1a7d72580714ed17e3f04766313e93dfa9e65b10c9c7256ae4e168"
+    }
+  ]
+}
