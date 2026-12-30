@@ -1,4 +1,4 @@
-# Stremapk 0.5.1 downloads
+# Stremapk 0.5.2 downloads
 
 This branch holds the signed app only. The rest of the project is on [`main`](https://github.com/VeigaPunk/stremapk).
 
