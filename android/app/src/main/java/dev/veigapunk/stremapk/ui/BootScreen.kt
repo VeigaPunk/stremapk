@@ -42,7 +42,13 @@ enum class BootState { Starting, Failed, WebViewOutdated, Ready }
  * [detail] is the failure reason or, for [BootState.WebViewOutdated], the installed version.
  */
 @Composable
-fun BootScreen(state: BootState, detail: String?, onRetry: () -> Unit, onContinue: () -> Unit) = StremapkTheme {
+fun BootScreen(
+    state: BootState,
+    detail: String?,
+    onRetry: () -> Unit,
+    onContinue: () -> Unit,
+    onOpenStore: () -> Unit,
+) = StremapkTheme {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxSize().background(Stremapk.Black),
@@ -50,7 +56,7 @@ fun BootScreen(state: BootState, detail: String?, onRetry: () -> Unit, onContinu
         when (state) {
             BootState.Starting -> Starting()
             BootState.Failed -> Failed(detail, onRetry, onContinue)
-            BootState.WebViewOutdated -> Outdated(detail, onContinue)
+            BootState.WebViewOutdated -> Outdated(detail, onRetry, onOpenStore, onContinue)
             BootState.Ready -> Unit
         }
     }
@@ -117,7 +123,7 @@ private fun Failed(detail: String?, onRetry: () -> Unit, onContinue: () -> Unit)
 }
 
 @Composable
-private fun Outdated(version: String?, onContinue: () -> Unit) {
+private fun Outdated(version: String?, onRetry: () -> Unit, onOpenStore: () -> Unit, onContinue: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -127,11 +133,15 @@ private fun Outdated(version: String?, onContinue: () -> Unit) {
         Text(
             text = "This app needs Android System WebView ${WebViewSupport.MIN_MAJOR} or newer" +
                 (version?.let { "; version $it is installed" } ?: "") +
-                ". Update it from your app store, then reopen the app.",
+                ". Update it from your app store, then check again.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
+        PillButton("CHECK AGAIN", primary = true, onClick = onRetry)
+        Spacer(Modifier.height(12.dp))
+        PillButton("OPEN APP STORE", primary = false, onClick = onOpenStore)
+        Spacer(Modifier.height(12.dp))
         PillButton("CONTINUE ANYWAY", primary = false, onClick = onContinue)
     }
 }

@@ -52,6 +52,7 @@ object WebChannel {
 
     fun ended() {
         dispatchPlayer(JSONObject().put("action", "Ended"))
+        emit("stremapk:player-ended", JSONObject())
     }
 
     fun playerClosed(timeMs: Long, durationMs: Long, ended: Boolean) {

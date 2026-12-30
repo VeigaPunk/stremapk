@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,6 +78,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -153,8 +155,9 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
         }
     }
     LaunchedEffect(ui.error) { if (ui.error != null) panel = null }
-    LaunchedEffect(ui.notice) {
-        if (ui.notice != null) {
+    LaunchedEffect(panel) { vm.panelOpen = panel != null }
+    LaunchedEffect(ui.notice, ui.noticePersistent) {
+        if (ui.notice != null && !ui.noticePersistent) {
             delay(accessibility.timeout(NOTICE_MS, controls = false))
             vm.clearNotice()
         }
@@ -196,6 +199,7 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                         controlsVisible = !controlsVisible
                         true
                     }
+                    if (panel != null) invisibleToUser()
                 },
         )
         seekHint?.let { hint ->
@@ -221,6 +225,9 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
         }
         AnimatedVisibility(
             visible = controlsVisible && ui.error == null,
+            modifier = Modifier
+                .focusProperties { canFocus = panel == null }
+                .semantics { if (panel != null) invisibleToUser() },
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -253,6 +260,14 @@ fun PlayerScreen(vm: PlayerViewModel, onBack: () -> Unit) = StremapkTheme {
                     .align(Alignment.TopCenter)
                     .padding(top = 72.dp, start = 24.dp, end = 24.dp)
                     .background(Stremapk.Black.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .then(
+                        if (ui.noticePersistent) {
+                            Modifier.clickable(role = Role.Button, onClick = vm::clearNotice)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )

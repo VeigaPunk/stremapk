@@ -25,26 +25,35 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.veigapunk.stremapk.ui.Stremapk
+import kotlinx.coroutines.flow.first
 
 /** The side panels of the player, opened from the bottom row of the controls. */
 enum class PlayerPanel { Subtitles, Options }
@@ -57,9 +66,14 @@ internal fun SubtitlesPanel(
     onSize: (SubtitleSize) -> Unit,
     onSelect: (TextTrack?) -> Unit,
     onDismiss: () -> Unit,
-) = SidePanel(onDismiss) {
+) = SidePanel("Subtitles", onDismiss) { firstModifier ->
     // First, not last: a title can come with 200 external tracks.
-    item { Choices("TEXT SIZE", SubtitleSize.entries, size, SubtitleSize::label, onSize) }
+    item {
+        Choices(
+            "TEXT SIZE", SubtitleSize.entries, size, SubtitleSize::label, onSize,
+            firstOptionModifier = firstModifier,
+        )
+    }
     item {
         SectionLabel("SUBTITLES")
         TrackRow("Off", null, ui.subtitlesOff) { onSelect(null) }
@@ -78,19 +92,45 @@ internal fun OptionsPanel(
     onSpeed: (Float) -> Unit,
     onPicture: (PictureSize) -> Unit,
     onDismiss: () -> Unit,
-) = SidePanel(onDismiss) {
+) = SidePanel("Audio and picture", onDismiss) { firstModifier ->
     item { SectionLabel("AUDIO") }
-    items(ui.audio) { track ->
-        TrackRow(track.label, track.detail, track.selected, track.supported) { onAudio(track) }
+    itemsIndexed(ui.audio) { index, track ->
+        TrackRow(
+            track.label, track.detail, track.selected, track.supported,
+            modifier = if (index == 0) firstModifier else Modifier,
+        ) { onAudio(track) }
     }
     if (ui.audio.isEmpty()) item { Remark("No audio track found yet") }
     // A live stream has nothing ahead to speed into.
-    if (!ui.live) item { Choices("SPEED", PLAYBACK_SPEEDS, ui.speed, ::speedLabel, onSpeed) }
-    item { Choices("PICTURE", PictureSize.entries, picture, PictureSize::label, onPicture) }
+    if (!ui.live) {
+        item {
+            Choices(
+                "SPEED", PLAYBACK_SPEEDS, ui.speed, ::speedLabel, onSpeed,
+                firstOptionModifier = if (ui.audio.isEmpty()) firstModifier else Modifier,
+            )
+        }
+    }
+    item {
+        Choices(
+            "PICTURE", PictureSize.entries, picture, PictureSize::label, onPicture,
+            firstOptionModifier = if (ui.audio.isEmpty() && ui.live) firstModifier else Modifier,
+        )
+    }
 }
 
 @Composable
-private fun SidePanel(onDismiss: () -> Unit, content: LazyListScope.() -> Unit) {
+private fun SidePanel(
+    title: String,
+    onDismiss: () -> Unit,
+    content: LazyListScope.(Modifier) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // LazyColumn composes its rows on the first measure pass, after composition.
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        focusRequester.requestFocus()
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -106,6 +146,7 @@ private fun SidePanel(onDismiss: () -> Unit, content: LazyListScope.() -> Unit) 
                 },
         )
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(vertical = 16.dp),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -113,8 +154,9 @@ private fun SidePanel(onDismiss: () -> Unit, content: LazyListScope.() -> Unit) 
                 .widthIn(min = 240.dp, max = 340.dp)
                 .background(Stremapk.Black)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .windowInsetsPadding(WindowInsets.displayCutout),
-            content = content,
+                .windowInsetsPadding(WindowInsets.displayCutout)
+                .semantics { paneTitle = title },
+            content = { content(Modifier.focusRequester(focusRequester)) },
         )
     }
 }
@@ -153,11 +195,12 @@ private fun TrackRow(
     detail: String?,
     selected: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
@@ -197,18 +240,25 @@ private fun TrackRow(
 
 /** A labelled row of pills of which one is chosen; wraps when large text needs the room. */
 @Composable
-private fun <T> Choices(label: String, options: List<T>, chosen: T, name: (T) -> String, onChoose: (T) -> Unit) {
+private fun <T> Choices(
+    label: String,
+    options: List<T>,
+    chosen: T,
+    name: (T) -> String,
+    onChoose: (T) -> Unit,
+    firstOptionModifier: Modifier = Modifier,
+) {
     SectionLabel(label)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
-        options.forEach { option ->
+        options.forEachIndexed { index, option ->
             val selected = option == chosen
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
+                modifier = (if (index == 0) firstOptionModifier else Modifier)
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
                     .clip(CircleShape)

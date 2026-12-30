@@ -77,7 +77,13 @@ class MainActivity : ComponentActivity() {
             ComposeView(this).apply {
                 setContent {
                     if (boot != BootState.Ready) {
-                        BootScreen(boot, bootDetail, onRetry = ::retryBoot, onContinue = ::continueBoot)
+                        BootScreen(
+                            boot,
+                            bootDetail,
+                            onRetry = ::retryBoot,
+                            onContinue = ::continueBoot,
+                            onOpenStore = ::openWebViewStore,
+                        )
                     }
                 }
             },
@@ -110,6 +116,12 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         webView?.settings?.textZoom = (newConfig.fontScale * 100).roundToInt()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the app store: re-check an updated WebView without bypassing the check.
+        if (boot == BootState.WebViewOutdated && !webViewAccepted) startBoot()
     }
 
     override fun onDestroy() {
@@ -170,6 +182,24 @@ class MainActivity : ComponentActivity() {
             startBoot()
         } else {
             loadWeb()
+        }
+    }
+
+    /** Store page of the installed WebView provider, so Play Store or another store can update it. */
+    private fun openWebViewStore() {
+        val packageName = WebViewCompat.getCurrentWebViewPackage(this)?.packageName
+        val playUrl = packageName?.let { "https://play.google.com/store/apps/details?id=$it" }
+            ?: "https://play.google.com/store/apps"
+        val uris = listOfNotNull(packageName?.let { "market://details?id=$it".toUri() }, playUrl.toUri())
+        for (uri in uris) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                return
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "No activity for $uri")
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Cannot open $uri", e)
+            }
         }
     }
 

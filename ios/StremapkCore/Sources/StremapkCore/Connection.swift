@@ -113,8 +113,8 @@ public final class Connection {
         if !headOnly { try write(data) }
     }
 
-    func json(_ text: String, headOnly: Bool = false) throws {
-        try body(200, "application/json", Data(text.utf8), headOnly: headOnly)
+    func json(_ text: String, headOnly: Bool = false, extra: [(String, String)] = []) throws {
+        try body(200, "application/json", Data(text.utf8), headOnly: headOnly, extra: extra)
     }
 
     func fail(_ error: HTTPFailure) {
