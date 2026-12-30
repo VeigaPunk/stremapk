@@ -6,7 +6,7 @@ An unofficial Android port of Stremio Web. Not affiliated with, sponsored by or 
 
 ## Download
 
-**[Download the latest APK](https://github.com/VeigaPunk/stremapk/raw/downloads/Stremapk-0.5.1.apk)**
+**[Download the latest APK](https://github.com/VeigaPunk/stremapk/raw/downloads/Stremapk-0.5.2.apk)**
 
 Tap the link on your phone, then open the file and allow the install. It needs Android 8.0 or newer. The checksum is on the [`downloads` branch](https://github.com/VeigaPunk/stremapk/tree/downloads).
 
