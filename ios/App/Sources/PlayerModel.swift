@@ -159,7 +159,7 @@ final class PlayerModel: NSObject, ObservableObject {
         timer?.invalidate()
         // Quiet at once on the main thread; stop() below only joins the threads.
         player.pause()
-        player.volume = 0
+        player.audio?.volume = 0
         observers.forEach(NotificationCenter.default.removeObserver)
         let remote = MPRemoteCommandCenter.shared()
         [remote.playCommand, remote.pauseCommand, remote.togglePlayPauseCommand, remote.skipForwardCommand, remote.skipBackwardCommand].forEach { $0.removeTarget(nil) }
